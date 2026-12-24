@@ -4,11 +4,19 @@ A compact Linux browser for small displays, hardware keyboards and microSD stora
 
 Elutorium opens on a single dark search page. A narrow toolbar handles navigation, search and tabs. There is no settings page. The interface is in English. The initial targets are Fedora and Debian on x86_64 and AArch64, including handheld Linux systems with 320-pixel-wide displays.
 
-**Status** · Experimental 0.9.4. All packages ship the locally compiled Gecko engine and the search runtime.
+**Status** · Experimental 0.9.5. All packages ship the locally compiled Gecko engine and the search runtime.
+
+## Rebuild both engines for Debian 12
+
+Run `bash rebuild-gecko.sh` as a regular user on a Fedora x86_64 Gecko build host with Rustup stable, Clang, LLD, clang-devel, pkg-config, make and the existing Mozilla build dependencies. The script installs Podman via DNF if missing. Rootless Podman runs Debian Bookworm APT solely to download and extract the two sysroots. The application does not use containers. Source and object files stay in build/. Use a path without spaces and allow space for two complete builds. Set ELUTORIUM_JOBS to control parallelism (default 4). Run again to resume. See build/bookworm.log.
+
+The previous Fedora workaround disables Wasm library isolation by default. Supply an absolute ELUTORIUM_WASI_SYSROOT for builds with isolation. Verify this configuration before distribution.
+
+Both builds must pass version, architecture and symbol checks before SDK activation. Existing snapshots remain on disk. The previous link targets are recorded in previous-x86_64 and previous-aarch64 inside the new snapshot directory. No separate export command is needed. The legacy native and cross scripts have different targets and can overwrite these links if exported again.
 
 ## Package on Fedora
 
-With both Gecko 153.9.0 exports already in the SDK, run this from the extracted source directory as your normal user.
+With both Bookworm-compatible Gecko 153.9.0 exports in the SDK, run this from the extracted source directory as your normal user.
 
 ```bash
 bash package.sh all
@@ -23,7 +31,7 @@ See [release notes](RELEASE.md) for checksum verification and compatibility limi
 **Flatpak** (x86_64 or aarch64)
 
 ```bash
-flatpak install --user ./elutorium-0.9.4.$(uname -m).flatpak
+flatpak install --user ./elutorium-0.9.5.$(uname -m).flatpak
 flatpak run io.elutorium.Browser
 ```
 
@@ -37,13 +45,13 @@ Choose one package for your system. Local builds are unsigned. Review the source
 **Debian / Ubuntu** (amd64 or arm64)
 
 ```bash
-sudo apt install ./elutorium_0.9.4-1_$(dpkg --print-architecture).deb
+sudo apt install ./elutorium_0.9.5-1_$(dpkg --print-architecture).deb
 ```
 
 **Fedora** (x86_64 or aarch64)
 
 ```bash
-sudo dnf install ./elutorium-0.9.4-1.$(uname -m).rpm
+sudo dnf install ./elutorium-0.9.5-1.$(uname -m).rpm
 ```
 
 Launch `elutorium` as a regular user. The launcher and search worker use a private CPython 3.12.16 runtime. SearXNG and all 35 Python dependencies ship in the package. Startup and first use do not run pip, uv, Git or a dependency installer. System packages listed in the DEB or RPM may still be installed by apt or dnf.
@@ -101,7 +109,7 @@ The data root is `${XDG_DATA_HOME:-$HOME/.local/share}/elutorium`.
 | `profile/places.sqlite` | Persistent history, including searches |
 | `profile/user.js` | Project preferences and the current home URL |
 | `engine-153.9.0esr-<arch>-0.6.1/` | Legacy engine cache, ignored |
-| `search-<python-tag>-<hash>/` | Legacy 0.7.0 dependency cache, ignored by 0.9.4 |
+| `search-<python-tag>-<hash>/` | Legacy 0.7.0 dependency cache, ignored by 0.9.5 |
 | `frontend-port`, `lock` | Preferred home port and single-instance lock |
 
 Avoid publishing the data directory. Updating the UI can leave older runtime directories in place. The launcher does not delete old profiles. New history databases use 4 KiB pages. Existing databases retain their original page size.
@@ -121,11 +129,10 @@ Build on an SSD on a machine matching the intended CPU architecture. The reposit
 Use Python 3.12+, uv, Bash and the relevant packaging tool (dpkg-deb or rpmbuild). The tested builder used uv 0.13.15. Install llvm-strip to reduce native wheel size. The build downloads CPython and binary wheels for each explicit target. The target interpreter never runs on the build host during cross-packaging.
 
 ```bash
-# Once from the original project after both builds finish
-bash Elutorium-0.9.4/export-gecko.sh all
-
-# From any extracted release kit
-cd Elutorium-0.9.4
+cd Elutorium-0.9.5
+# Once per Gecko or embedded resource change on Fedora x86_64
+bash rebuild-gecko.sh
+# Reuse the exported engines on subsequent package builds
 bash package.sh all check
 bash package.sh all
 # Single targets
@@ -135,18 +142,18 @@ bash package.sh amd64 deb
 bash package.sh arm64 rpm
 ```
 
-Export accepts all, amd64 or arm64. It copies packaged Gecko into independent snapshots in `~/.local/share/elutorium-sdk/gecko/153.9.0/`, respecting XDG_DATA_HOME. Set ELUTORIUM_SDK to an absolute SDK root for both commands to override this. Each architecture link switches after its own successful export. Earlier snapshots remain for recovery and take additional space. Export uses make-package if the staged directory is absent or libxul changed. Set ELUTORIUM_REPACK=1 on export after resource-only edits.
+The SDK lives in ~/.local/share/elutorium-sdk/gecko/153.9.0/ and respects XDG_DATA_HOME. Set ELUTORIUM_SDK to an absolute SDK root to override this location. Use rebuild-gecko.sh for the Bookworm release workflow. The separate export-gecko.sh script is for legacy native builds only.
 
 Packaging checks SHA-256 and ELF architecture before building. It requires no Firefox source tree. Re-export after changes to compiled code or embedded browser resources. Keep source and build records for maintenance and distribution. The first run needs network access for SearXNG, CPython and wheels. Verify shared library compatibility on target systems.
 
-ZIP builds use the public 3b1rd/Elutorium main branch for packaging/fedora.flatpakrepo. Publish this file before building Flatpak bundles. See [release instructions](RELEASE.md) for publishing the runtime descriptor before building. Install the flatpak CLI on the build host. The default builds all three formats. Flatpak uses a temporary repository and stages files under /app. Both architectures target org.fedoraproject.Platform on branch f45. Verify the Fedora-built Gecko library requirements and launch on each target before publication. If the host Flatpak rejects a foreign architecture, run the matching target on a native builder with the exported SDK copied there. Flatpak bundles go to Elutorium-0.9.4/build/FLATPAKS/.
+ZIP builds use the public 3b1rd/Elutorium main branch for packaging/fedora.flatpakrepo. Publish this file before building Flatpak bundles. See [release instructions](RELEASE.md) for publishing the runtime descriptor before building. Install the flatpak CLI on the build host. The default builds all three formats. Flatpak uses a temporary repository and stages files under /app. Both architectures target org.fedoraproject.Platform on branch f45. Verify the Fedora-built Gecko library requirements and launch on each target before publication. If the host Flatpak rejects a foreign architecture, run the matching target on a native builder with the exported SDK copied there. Flatpak bundles go to Elutorium-0.9.5/build/FLATPAKS/.
 
-Outputs go to `Elutorium-0.9.4/build/DEBS/` and `Elutorium-0.9.4/build/RPMS/<arch>/`. Run targets sequentially in one checkout. [offline.py](tools/offline.py) assembles the standalone interpreter and [locked libraries](packaging/search.lock), checks the ELF architecture of the executable and native modules, and excludes pip and ensurepip. [vendor.py](tools/vendor.py) verifies the upstream SearXNG runtime tree at revision `83df62b08fba75f8bc54de31e44a105291cbd125`. [stage.sh](tools/stage.sh) installs the same payload for DEB and RPM under `/usr/lib/elutorium`. The interpreter and libraries are private to the application. Updating them requires rebuilding the package.
+Outputs go to `Elutorium-0.9.5/build/DEBS/` and `Elutorium-0.9.5/build/RPMS/<arch>/`. Run targets sequentially in one checkout. [offline.py](tools/offline.py) assembles the standalone interpreter and [locked libraries](packaging/search.lock), checks the ELF architecture of the executable and native modules, and excludes pip and ensurepip. [vendor.py](tools/vendor.py) verifies the upstream SearXNG runtime tree at revision `83df62b08fba75f8bc54de31e44a105291cbd125`. [stage.sh](tools/stage.sh) installs the same payload for DEB and RPM under `/usr/lib/elutorium`. The interpreter and libraries are private to the application. Updating them requires rebuilding the package.
 
 For a short offline check on a matching CPU, unpack the DEB and run the local demo engine. This checks Python imports and a local result without launching Gecko. Network namespaces must be enabled.
 
 ```bash
-dpkg-deb -x elutorium_0.9.4-1_$(dpkg --print-architecture).deb unpacked
+dpkg-deb -x elutorium_0.9.5-1_$(dpkg --print-architecture).deb unpacked
 unshare -Urn env PATH=/nonexistent unpacked/usr/lib/elutorium/runtime/bin/python3.12 -ISB tests/offline_search.py unpacked
 ```
 

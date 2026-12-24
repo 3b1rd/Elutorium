@@ -1,4 +1,8 @@
-# Elutorium v0.9.4
+# Elutorium v0.9.5
+
+- Rebuild both Gecko targets against Debian 12 development libraries.
+- Reject Gecko binaries requiring glibc above 2.36 when packaging DEBs.
+- Retain previous SDK snapshots during activation.
 
 Experimental Linux release by 3b1rd for x86_64 and AArch64.
 
@@ -9,7 +13,7 @@ Experimental Linux release by 3b1rd for x86_64 and AArch64.
 
 ## Flatpak runtime
 
-Both architectures use Fedora Platform f45 to match the Fedora 45 Gecko builds. Push packaging/fedora.flatpakrepo to the public GitHub repository before packaging. A clean checkout with a GitHub origin embeds a commit-pinned runtime descriptor URL. ZIP builds default to https://raw.githubusercontent.com/3b1rd/Elutorium/main/packaging/fedora.flatpakrepo. Set ELUTORIUM_RUNTIME_REPO to override this URL. The build checks the published file before packaging. Publish the helper for clients that cannot resolve OCI remotes automatically. Installation may prompt for approval. The x86_64 engine launched with the f45 runtime override. ARM64 startup still needs verification.
+Both architectures use Fedora Platform f45 for continuity. Push packaging/fedora.flatpakrepo to the public GitHub repository before packaging. A clean checkout with a GitHub origin embeds a commit-pinned runtime descriptor URL. ZIP builds default to https://raw.githubusercontent.com/3b1rd/Elutorium/main/packaging/fedora.flatpakrepo. Set ELUTORIUM_RUNTIME_REPO to override this URL. The build checks the published file before packaging. Publish the helper for clients that cannot resolve OCI remotes automatically. Installation may prompt for approval. Verify both new engines on target systems before publishing.
 
 ## Release verification
 

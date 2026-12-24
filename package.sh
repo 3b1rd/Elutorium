@@ -11,7 +11,9 @@ for arch in "${targets[@]}"; do
     [[ -d $store/$arch ]] || { echo "Missing $store/$arch. Run export-gecko.sh $arch first." >&2; exit 1; }
     engine=$(realpath -e "$store/$arch")
     echo "Checking $arch: $engine"
-    python3 "$kit/tools/check_engine.py" "$engine" "$arch"
+    flags=()
+    if [[ $format =~ ^(all|both|deb)$ ]]; then flags+=(--bookworm); fi
+    python3 "$kit/tools/check_engine.py" "$engine" "$arch" "${flags[@]}"
     (cd "$engine"; sha256sum --quiet -c ../SHA256SUMS)
 done
 if [[ $format == check ]]; then echo "SDK verified."; exit 0; fi

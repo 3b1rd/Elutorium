@@ -8,7 +8,7 @@ case "${1:-$(uname -m)}" in
 esac
 mkdir -p build/{tmp,DEBS}
 export TMPDIR="$PWD/build/tmp"
-glibc=$(python3 tools/check_engine.py "${ELUTORIUM_ENGINE:?Use package.sh}" "$arch" --glibc)
+glibc=$(python3 tools/check_engine.py "${ELUTORIUM_ENGINE:?Use package.sh}" "$arch" --glibc --bookworm)
 echo "Minimum glibc for $arch: $glibc"
 [[ ${ELUTORIUM_RUNTIME_READY:-} == "$arch" ]] || python3 tools/offline.py "$arch"
 dest=$(mktemp -d)
