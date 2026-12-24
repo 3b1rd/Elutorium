@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 """Elutorium desktop launcher."""
+import base64
 from string import Template
 from tools.engine import prepare
 import fcntl
@@ -30,7 +31,8 @@ def notify(message):
         sp.run(["notify-send", "Elutorium", message], check=False)
 
 UI = Path(__file__).resolve().parent/'ui'
-PAGE = Template((UI/'page.html').read_text())
+ICON = base64.b64encode((UI/'icons/32.png').read_bytes()).decode('ascii')
+PAGE = Template((UI/'page.html').read_text().replace('$favicon', ICON))
 STYLE = (UI/'theme.css').read_text()
 HEADING = '<header>'+(UI/'mark.svg').read_text()+'<h1>Elutorium</h1></header>'
 
@@ -89,7 +91,7 @@ class Page(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type","text/html; charset=utf-8")
         self.send_header("Content-Length",str(len(data)))
-        self.send_header("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header("Content-Security-Policy","default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
         self.send_header("Referrer-Policy","no-referrer")
         self.send_header("Cache-Control","no-store")
         self.end_headers()

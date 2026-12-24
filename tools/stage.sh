@@ -11,6 +11,7 @@ p=$dest/usr/lib/elutorium
 mkdir -p "$p/tools"
 cp -r ui "$p/"
 cp -a "$ELUTORIUM_ENGINE" "$p/engine"
+python3 -B tools/brand.py "$p/engine"
 install -Dm644 ui/policies.json "$p/engine/distribution/policies.json"
 cp -r build/sx "$p/sx"
 install -m644 packaging/version_frozen.py "$p/sx/searx/version_frozen.py"

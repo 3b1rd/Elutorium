@@ -79,14 +79,17 @@ def source(tree):
         after=transform(key,before)
         if before!=after:
             path.write_bytes(after)
-    if "--sync" in sys.argv:
-        return
     branding=browser/'branding/unofficial'
     cfg=branding/'configure.sh'
-    cfg.write_text(cfg.read_text().replace('MOZ_APP_DISPLAYNAME=Nightly','MOZ_APP_DISPLAYNAME=Elutorium'))
+    if "--sync" not in sys.argv:
+        cfg.write_text(cfg.read_text().replace('MOZ_APP_DISPLAYNAME=Nightly','MOZ_APP_DISPLAYNAME=Elutorium'))
     for icon in (UI/'icons').glob('*.png'):
-        shutil.copyfile(icon,branding/('default'+icon.name))
-    shutil.copyfile(UI/'mark.svg',branding/'content/about-logo.svg')
+        dest = branding/("default"+icon.name)
+        if not dest.exists() or dest.read_bytes() != icon.read_bytes():
+            shutil.copyfile(icon,dest)
+    logo = branding/'content/about-logo.svg'
+    if logo.read_bytes() != (UI/'mark.svg').read_bytes():
+        shutil.copyfile(UI/'mark.svg',logo)
 
 def runtime(tree):
     path=tree/'browser/omni.ja'

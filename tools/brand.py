@@ -1,0 +1,40 @@
+"""Refresh artwork on the staged copy only, preserving SDK snapshots."""
+import shutil
+import sys
+import zipfile
+from pathlib import Path
+from overlay import UI, archive
+
+def refresh(tree):
+    browser = tree/'browser'
+    path = browser/'omni.ja'
+    if path.is_symlink() or path.stat().st_nlink != 1:
+        raise ValueError('Expected an independent staged browser archive')
+    icons = {f.stem:f.read_bytes() for f in (UI/'icons').glob('*.png')}
+    assets = {'icon'+k+'.png':v for k,v in icons.items()}
+    assets['about-logo.svg'] = (UI/'mark.svg').read_bytes()
+    for name in ('about-logo', 'about-logo-private', 'about'):
+        assets[name+'.png'] = icons['128']
+        assets[name+'@2x.png'] = icons['256']
+    wordmark = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 64"><text x="2" y="52" font-family="Roboto, sans-serif" font-size="56" fill="#c6b5ff" textLength="250" lengthAdjust="spacingAndGlyphs">Elutorium</text></svg>'
+    assets['about-wordmark.svg'] = assets['firefox-wordmark.svg'] = wordmark
+    temp = path.with_suffix('.branding')
+    with archive(path) as old, zipfile.ZipFile(temp,'w') as new:
+        if 'chrome/browser/content/branding/about-logo.svg' not in old.namelist():
+            raise ValueError('Unexpected branding layout')
+        for entry in old.infolist():
+            name = entry.filename
+            data = assets.get(name.split('/')[-1]) if '/content/branding/' in name else None
+            if data is not None:
+                new.writestr(name,data)
+            else:
+                with old.open(entry) as src, new.open(name,'w') as dest:
+                    shutil.copyfileobj(src,dest,262144)
+    temp.replace(path)
+    for f in (browser/'chrome/icons/default').glob('default*.png'):
+        if f.is_symlink():
+            f.unlink()
+        f.write_bytes(icons[f.stem[7:]])
+
+if __name__ == '__main__':
+    refresh(Path(sys.argv[1]))

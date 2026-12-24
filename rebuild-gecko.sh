@@ -3,7 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 kit=$(pwd -P)
-[[ $kit =~ ^/[a-zA-Z0-9_./+-]+$ && $(uname -m) == x86_64 && $EUID != 0 ]] || { echo "Use a regular x86_64 account and a path without spaces."; exit 1; }
+[[ $(uname -m) == x86_64 && $EUID != 0 ]] || { echo "Use a regular x86_64 account."; exit 1; }
+[[ $kit =~ ^/[[:alnum:]_./+-]+$ ]] || { echo "Unsupported build path: $kit. Avoid spaces and shell metacharacters."; exit 1; }
 jobs=${ELUTORIUM_JOBS:-4}
 [[ $jobs =~ ^[1-9][0-9]*$ ]] || exit 2
 mkdir -p build
@@ -12,8 +13,12 @@ flock -n 9 || { echo "Build already running."; exit 1; }
 export PYTHONDONTWRITEBYTECODE=1
 exec > >(tee -a build/bookworm.log) 2>&1
 trap 'echo "Stopped at line $LINENO. See build/bookworm.log" >&2' ERR
-if ! command -v podman >/dev/null; then sudo dnf install -y podman; fi
-for tool in clang clang++ ld.lld readelf pkg-config python3 make rustup curl tar xz; do
+missing=()
+python3 -c 'import sysconfig, pathlib, sys; sys.exit(not (pathlib.Path(sysconfig.get_path("include"))/"Python.h").is_file())' || missing+=(python3-devel)
+command -v apt-get >/dev/null || missing+=(apt)
+command -v dpkg-deb >/dev/null || missing+=(dpkg)
+if (( ${#missing[@]} )); then sudo dnf install -y "${missing[@]}"; fi
+for tool in apt-get dpkg-deb clang clang++ ld.lld readelf pkg-config python3 make rustup curl tar xz; do
     command -v "$tool" >/dev/null || { echo "Missing host build tool: $tool"; exit 1; }
 done
 unset CC CXX HOST_CC HOST_CXX LD AR AS CFLAGS CXXFLAGS CPPFLAGS LDFLAGS RUSTFLAGS RUSTC CARGO MOZ_OBJDIR MOZCONFIG CARGO_TARGET_DIR CARGO_BUILD_TARGET PKG_CONFIG_PATH PKG_CONFIG_LIBDIR PKG_CONFIG_SYSROOT_DIR CPATH CPLUS_INCLUDE_PATH LIBRARY_PATH ELUTORIUM_TEST_DRIVER
@@ -31,6 +36,17 @@ python3 tools/overlay.py "$tree" --sync
 if [[ -z ${ELUTORIUM_WASI_SYSROOT:-} ]]; then
     echo "Using the previous Fedora build setting: Wasm library isolation disabled. Supply ELUTORIUM_WASI_SYSROOT to enable it."
 fi
+# pkgconf may escape individual UTF-8 bytes. Gecko splits flags without unescaping.
+pc=$kit/build/elutorium-pkg-config
+cat > "$pc.new" <<'PY'
+#!/usr/bin/env python3
+import re, subprocess, sys
+p = subprocess.run(["pkg-config", *sys.argv[1:]], stdout=subprocess.PIPE)
+sys.stdout.buffer.write(re.sub(rb'\\(?=[\x80-\xff])', b'', p.stdout))
+sys.exit(p.returncode)
+PY
+chmod +x "$pc.new"
+if cmp -s "$pc" "$pc.new"; then rm "$pc.new"; else mv "$pc.new" "$pc"; fi
 archs=(x86_64 aarch64)
 for cpu in "${archs[@]}"; do
     deb=amd64
@@ -41,8 +57,7 @@ for cpu in "${archs[@]}"; do
         [[ ! -e $root ]] || { echo "Incomplete sysroot: $root"; exit 1; }
         tmp=$(mktemp -d "$kit/build/sysroot.XXXXXXXX")
         trap 'rm -rf -- "$tmp"' EXIT
-        podman run --rm -i docker.io/library/debian:bookworm-slim bash -s -- "$deb" <tools/bookworm-root.sh |
-            tar --no-same-owner -xf - -C "$tmp"
+        bash "$kit/tools/bookworm-root.sh" "$deb" "$tmp"
         python3 - "$tmp" <<'PY'
 import os,sys
 from pathlib import Path
@@ -52,6 +67,8 @@ for p in root.rglob('*'):
         p.unlink()
         p.symlink_to(os.path.relpath(root/s.lstrip('/'),p.parent))
 PY
+        [[ -s $tmp/usr/lib/gcc/$triple/12/crtbeginS.o && -s $tmp/usr/include/$triple/c++/12/bits/c++config.h ]] ||
+            { echo "Incomplete $deb development tree" >&2; exit 1; }
         touch "$tmp/.ready"
         mv -T "$tmp" "$root"
         trap - EXIT
@@ -65,6 +82,7 @@ PY
         echo "ac_add_options --target=$cpu-unknown-linux-gnu"
         echo "ac_add_options --with-sysroot=$root"
         echo "ac_add_options --disable-bootstrap"
+        echo "export PKG_CONFIG='$pc'"
         echo "export CC='clang --gcc-install-dir=$gcc'"
         echo "export CXX='clang++ --gcc-install-dir=$gcc'"
         if [[ $cpu == x86_64 ]]; then echo "ac_add_options --disable-eme"; fi
@@ -90,6 +108,30 @@ CPP
     python3 tools/check_build.py "$obj/config.status"
     grep -Fq "'RUST_TARGET': '$cpu-unknown-linux-gnu'" "$obj/config.status"
     grep -Fq "$root" "$obj/config.status"
+    python3 - "$obj" "$root" "$triple" "$gcc" <<'PY'
+import ast, sys, subprocess
+from pathlib import Path
+obj,root,triple,gcc=sys.argv[1:]
+obj=Path(obj)
+for stmt in ast.parse((obj/'config.status').read_text()).body:
+    if isinstance(stmt,ast.Assign) and isinstance(stmt.value,ast.Dict):
+        for key,value in zip(stmt.value.keys, stmt.value.values):
+            if getattr(key,'value',None)=='GLIB_CFLAGS':
+                flags=ast.literal_eval(value)
+                break
+        else:
+            continue
+        break
+else:
+    sys.exit('GLIB_CFLAGS missing in config.status')
+print('Checking GLib for',triple,flags,flush=True)
+for path in ('usr/include/glib-2.0/glib.h',f'usr/lib/{triple}/glib-2.0/include/glibconfig.h'):
+    if not (Path(root)/path).is_file():
+        sys.exit(f'Missing Debian libglib2.0-dev header: {root}/{path}')
+subprocess.run(['clang++','--target='+triple,'--sysroot='+root,'--gcc-install-dir='+gcc,
+    '-I'+str(obj/'dist/system_wrappers'),*flags,'-std=c++20','-fsyntax-only','-x','c++','-'],
+    input=b'#include <glib.h>\n',check=True)
+PY
 done
 for cpu in "${archs[@]}"; do
     obj=$tree/obj-bookworm-$cpu
