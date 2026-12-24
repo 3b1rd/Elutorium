@@ -37,7 +37,7 @@
   "network.dns.disablePrefetch": true,
   "network.predictor.enabled": false,
   "network.http.speculative-parallel-limit": 0,
-  "browser.cache.memory.capacity": 8192,
+  "browser.cache.memory.capacity": 4096,
   "browser.cache.disk.smart_size.enabled": false,
   "browser.sessionstore.interval": 300000,
   "browser.cache.disk.enable": false,
@@ -94,7 +94,7 @@
   "dom.ipc.processCount": 2,
   "dom.ipc.processCount.extension": 1,
   "dom.ipc.processCount.webLargeAllocation": 1,
-  "image.mem.surfacecache.max_size_kb": 32768,
+  "image.mem.surfacecache.max_size_kb": 16384,
   "browser.startup.blankWindow": false,
   "browser.urlbar.suggest.bookmark": false,
   "browser.urlbar.suggest.clipboard": false,
@@ -120,5 +120,9 @@
   "browser.newtabpage.activity-stream.asrouter.providers.message-groups": "{\"id\":\"message-groups\",\"enabled\":false,\"type\":\"remote-settings\",\"collection\":\"message-groups\",\"updateCycleInMs\":3600000}",
   "browser.newtabpage.activity-stream.asrouter.providers.onboarding": "{\"id\":\"onboarding\",\"type\":\"local\",\"localProvider\":\"OnboardingMessageProvider\",\"enabled\":false,\"exclude\":[]}",
   "browser.newtabpage.activity-stream.asrouter.providers.cfr": "{\"id\":\"cfr\",\"enabled\":false,\"type\":\"remote-settings\",\"collection\":\"cfr\",\"updateCycleInMs\":3600000}",
-  "browser.newtabpage.activity-stream.asrouter.providers.messaging-experiments": "{\"id\":\"messaging-experiments\",\"enabled\":false,\"type\":\"remote-experiments\",\"updateCycleInMs\":3600000}"
+  "browser.newtabpage.activity-stream.asrouter.providers.messaging-experiments": "{\"id\":\"messaging-experiments\",\"enabled\":false,\"type\":\"remote-experiments\",\"updateCycleInMs\":3600000}",
+  "extensions.startupScanScopes": 4,
+  "dom.ipc.keepProcessesAlive.privilegedabout": 0,
+  "dom.memory.foreground_content_processes_have_larger_page_cache": false,
+  "dom.memory.memory_pressure_on_background": 1
 }

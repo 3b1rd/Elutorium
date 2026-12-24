@@ -3,10 +3,10 @@ ensure_build_tools() {
     local format=$1 tool
     local -a required=(python3 flock sha256sum realpath) missing=() elevate=()
     local -A package=([python3]=python3 [flock]=util-linux-core [sha256sum]=coreutils
-        [realpath]=coreutils [uv]=uv [readelf]=binutils [rpmbuild]=rpm-build
+        [realpath]=coreutils [uv]=uv [rustup]=rustup [readelf]=binutils [rpmbuild]=rpm-build
         [dpkg-deb]=dpkg [flatpak]=flatpak [awk]=gawk [sed]=sed [find]=findutils)
     if [[ $format != check ]]; then
-        required+=(uv awk sed find)
+        required+=(uv rustup awk sed find)
         if [[ $format != flatpak ]]; then required+=(readelf); fi
         if [[ $format =~ ^(all|both|rpm)$ ]]; then required+=(rpmbuild); fi
         if [[ $format =~ ^(all|both|deb)$ ]]; then required+=(dpkg-deb); fi

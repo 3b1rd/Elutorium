@@ -20,4 +20,4 @@ if [[ -e "$project/engine" && ! -L "$project/engine" ]]; then
     exit 1
 fi
 ln -sfnT "$obj/dist/bin" "$project/engine"
-echo "Ready: python3 $project/launcher.py"
+echo "Export the engine to the SDK, then run bash package.sh all."

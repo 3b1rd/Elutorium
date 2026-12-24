@@ -1,30 +1,92 @@
-"""Private SearXNG WSGI bridge. No listening socket or HTTP server."""
-import json
+"""One private socket, one direct search at a time. No web application."""
+import html
+import os
+from pathlib import Path
+import secrets
 import socket
 import sys
+import tempfile
+from urllib.parse import urlsplit
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT/'sx'), str(ROOT/'runtime/deps')]
+OFFLINE = sys.argv[1:] == ['--offline-test']
+NAMES = ['offline'] if OFFLINE else ['duckduckgo', 'google cse']
 
-def main():
-    fd, source, deps = sys.argv[1:]
-    sys.path[:0] = [source, deps]
-    from searx.webapp import app
-    from werkzeug.test import Client
-    client = Client(app, use_cookies=False)
-    with socket.socket(fileno=int(fd)) as channel, channel.makefile('rb') as stream:
-        channel.sendall(b'{"ready":true}\n')
-        for line in stream:
-            try:
-                response = client.post('/search', data={'q': json.loads(line), 'format': 'json'},
-                                       headers={'X-Real-IP': '127.0.0.1'},
-                                       environ_overrides={'REMOTE_ADDR': '127.0.0.1'})
-                with response:
-                    if response.status_code != 200:
-                        raise ValueError('Search failed')
-                    packet = json.dumps(response.get_json()['results']).encode()
-            except Exception:
-                packet = b'null'
-            channel.sendall(packet + b'\n')
+def setup(folder):
+    tempfile.tempdir = folder
+    for key in list(os.environ):
+        if key.startswith('SEARXNG_'):
+            del os.environ[key]
+    config = Path(folder)/'settings.yml'
+    engines = '''[]
+engines:
+  - name: offline
+    engine: demo_offline
+    shortcut: demo
+    disabled: false''' if OFFLINE else '[duckduckgo, google cse]'
+    config.write_text(f"""use_default_settings:
+  engines:
+    keep_only: {engines}
+general:
+  enable_metrics: false
+server:
+  limiter: false
+  secret_key: "{secrets.token_hex(32)}"
+""")
+    os.environ.update(SEARXNG_SETTINGS_PATH=str(config), SEARXNG_CACHE_PATH=folder, TMPDIR=folder)
+    from searx.search import initialize
+    initialize(enable_metrics=False)
+    from searx.search import PROCESSORS
+    import time
+    deadline = time.monotonic() + 2
+    while not all(n in PROCESSORS for n in NAMES):
+        if time.monotonic() >= deadline:
+            raise RuntimeError("Search provider initialization failed")
+        time.sleep(0.01)
+    if {'flask','werkzeug','searx.plugins','searx.webapp','searx.external_bang','typer','pygments'} & sys.modules.keys():
+        raise RuntimeError('Unexpected web dependency')
 
+def query(text):
+    from searx.search import Search
+    from searx.search.models import EngineRef, SearchQuery
+    rc = Search(SearchQuery(text, [EngineRef(name, 'general') for name in NAMES])).search()
+    rc.close()
+    if OFFLINE:
+        assert len(rc.get_ordered_results()) == 4
+        return "ok"
+    out = []
+    for result in rc.get_ordered_results():
+        item = result.as_dict()
+        url = item.get('url') or ''
+        try:
+            parts = urlsplit(url)
+            if parts.scheme not in ('http','https') or not parts.hostname or parts.username is not None:
+                continue
+        except ValueError:
+            continue
+        fields = (parts.hostname, url, item.get('title') or url, item.get('content') or '')
+        out.append('<article><small>%s</small><a href="%s">%s</a><p>%s</p></article>' %
+                   tuple(html.escape(str(x)) for x in fields))
+    if not out and rc.unresponsive_engines:
+        return '<p>Search providers did not respond or blocked the request.</p>'
+    return ''.join(out) or '<p>No results found.</p>'
 
 if __name__ == '__main__':
-    main()
+    with tempfile.TemporaryDirectory(prefix='elutorium-') as folder:
+        setup(folder)
+        if OFFLINE:
+            assert query('sample') == 'ok'
+            print('Offline core OK')
+        else:
+            with socket.socket(fileno=0) as channel, channel.makefile('rb') as stream:
+                channel.sendall(b'R')
+                while header := stream.read(4):
+                    size = int.from_bytes(header, 'big')
+                    if not 0 < size <= 8192:
+                        break
+                    try:
+                        packet = query(stream.read(size).decode()).encode()
+                    except Exception:
+                        packet = b'<p>Local search failed. Reload to try again.</p>'
+                    channel.sendall(len(packet).to_bytes(4, 'big') + packet)

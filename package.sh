@@ -25,6 +25,7 @@ outputs=()
 for arch in "${targets[@]}"; do
     ELUTORIUM_ENGINE=$(realpath -e "$store/$arch")
     export ELUTORIUM_ENGINE
+    bash tools/launcher.sh "$arch"
     python3 tools/offline.py "$arch"
     export ELUTORIUM_RUNTIME_READY=$arch
     if [[ $format =~ ^(all|both|deb)$ ]]; then

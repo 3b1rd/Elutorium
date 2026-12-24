@@ -24,4 +24,4 @@ if [[ ${1:-} == --bootstrap ]]; then
 fi
 python3 tools/overlay.py "$tree" --sync >>"$log" 2>&1
 bash tools/compile.sh >>"$log" 2>&1
-echo "Build ready. Launch with python3 launcher.py"
+echo "Export the engine to the SDK, then run bash package.sh all."

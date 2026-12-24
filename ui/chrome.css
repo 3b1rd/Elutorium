@@ -71,3 +71,11 @@
   #el-nav #el-pick {padding:0 5px;font-size:12px}
   #el-nav:not([data-reel]) #el-forward:disabled {display:none}
 }
+#el-nav #el-ubo[aria-pressed="true"] {color:#92e6b6}
+#el-nav #el-ubo[aria-pressed="true"] path {fill:#244837}
+#el-nav #el-ubo[aria-busy] {color:#d1bcff}
+#el-nav #el-ubo[data-error] {color:#ffb4ad}
+@media (max-width:390px) {
+  #el-nav:not([data-reel]) button:not(#el-reel) {width:32px;flex-basis:32px}
+  #el-nav:has(input:focus) #el-ubo {display:none}
+}

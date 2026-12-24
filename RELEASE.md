@@ -1,12 +1,5 @@
-# Elutorium 0.9.5 - First Public Preview
+# Elutorium 1.0.3 Preview
 
-Elutorium is a lightweight Linux browser built for cyberdecks, handhelds and small screens.
+Lower memory use during local search, earlier idle cleanup and a smaller search worker. The Gecko source patch also releases startup script references and limits nursery growth in the parent process.
 
-- Custom Gecko engine based on Firefox 153.9.0 ESR
-- Built-in SearXNG with background startup
-- Compact dark interface and a radial tab switcher
-- Persistent history and fewer disk writes by design
-
-This preview targets x86_64 and ARM64 with RPM, DEB and Flatpak packages. Compatibility is still being tested. Browser updates are manual.
-
-Tried it on a handheld? We'd love to hear how it runs on your hardware.
+Build both SDK engines once to include all native changes from 1.0.2 and 1.0.3.

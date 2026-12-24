@@ -2,23 +2,7 @@
 
 See [Idle writes](idle-report.md) for the later 0.5.0 experiment.
 
-## Running the benchmark
-
-Install psutil in the test environment. The launcher itself does not need it. Run from the project root with space for a temporary profile. Use a dedicated test instance of SearXNG. The driver issues real searches.
-
-For an existing Granian instance, pass the modified Firefox executable, loopback URL and Granian parent PID. The driver needs access to the processes under `/proc`. Inspect the `missing` field before interpreting zeros.
-
-```bash
-python3 bench/measure.py "$engine" http://127.0.0.1:18317 "$pid" results.json
-```
-
-To test sleep and restart, set the PID argument to 0 and set `SX_START` to an absolute executable script path. Set `SX_SOURCE` and `SEARXNG_SETTINGS_PATH` before launch. Enable JSON output in SearXNG. The script must replace itself with Granian on the same port.
-
-```bash
-#!/bin/bash
-cd "$SX_SOURCE" || exit 1
-exec .venv/bin/granian --interface wsgi --host 127.0.0.1 --port 18317 --workers 1 --blocking-threads 2 searx.webapp:app
-```
+These historical measurements predate the Rust launcher.
 
 Version 0.4.0 enabled DuckDuckGo and Google CSE and disabled metrics. Version 0.3.0 used the default engines and four threads. Both used a system proxy and an eight-second timeout for this network. Proxy settings are excluded from the package.
 

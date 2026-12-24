@@ -1,2 +1,4 @@
 #!/bin/sh
-exec /usr/lib/elutorium/runtime/bin/python3.12 -ESB /usr/lib/elutorium/launcher.py
+# Reduce mozjemalloc's dirty-page allowance by half unless overridden.
+if [ -z "${MALLOC_OPTIONS+x}" ]; then export MALLOC_OPTIONS=f; fi
+exec /usr/lib/elutorium/launcher "$@"

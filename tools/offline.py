@@ -46,7 +46,7 @@ def build(arch):
         subprocess.run(['uv','pip','install','--no-config','--link-mode','copy',
                         '--only-binary',':all:', '--python-version','3.12',
                         '--python-platform',arch+'-manylinux_2_28','--target',str(deps),
-                        '-r',str(lock),'-r',str(BUILD/'sx/requirements.txt')],env=env,check=True)
+                        '-r',str(lock)],env=env,check=True)
         if (deps/'bin').exists():
             shutil.rmtree(deps/'bin')
         strip = shutil.which('llvm-strip')

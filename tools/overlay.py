@@ -70,6 +70,8 @@ def transform(name, data):
     return text.encode()
 
 def source(tree):
+    from parent import apply
+    apply(tree)
     browser=tree/'browser'
     if (browser/'config/version.txt').read_text().strip()!='153.9.0':
         raise ValueError('Expected ESR 153.9.0')

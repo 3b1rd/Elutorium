@@ -1,4 +1,4 @@
-# Search worker comparison
+# Historical search worker comparison
 
 One short Linux x86_64 run per backend using SearXNG revision `83df62b08fba75f8bc54de31e44a105291cbd125`. Both variants used the same installed Python packages, tmpfs cache, disabled metrics and the upstream demo_offline engine. Each of 12 sequential queries returned four records. No browser, package installation or container runtime was included. The previous server was run directly with one Granian WSGI worker and two blocking threads. Podman was unavailable.
 

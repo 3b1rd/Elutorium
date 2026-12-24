@@ -22,6 +22,7 @@ exec 9>>build/native.lock
 flock -n 9 || fail "Another build is running."
 [[ ! -L $obj && ! $obj -ef $tree/obj-elutorium ]] || fail "Unsafe ARM64 object directory."
 unset MOZ_OBJDIR MOZCONFIG CC CXX LD AR AS RUSTC CARGO RUSTFLAGS CARGO_TARGET_DIR CARGO_BUILD_TARGET CFLAGS CXXFLAGS LDFLAGS PKG_CONFIG_PATH PKG_CONFIG_LIBDIR
+python3 "$kit/tools/parent.py" "$tree"
 export MOZCONFIG=$project/build/mozconfig-aarch64
 tmp=$(mktemp "$project/build/mozconfig-aarch64.XXXXXX")
 trap 'rm -f -- "$tmp"' EXIT

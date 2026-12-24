@@ -32,6 +32,64 @@ window.addEventListener("load", () => {
   input.spellcheck=false;
   bar.append(input);
   const reload = button("reload","Reload (Ctrl+R)","M20 10a8 8 0 1 0-1 7M20 4v6h-6",()=>BrowserCommands.reload());
+  // The profile's extension state is authoritative, including after updates.
+  const uboID = "uBlock0@raymondhill.net";
+  const {AddonManager: addons} = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+  const shield = button("ubo","uBlock Origin","M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z",toggleBlocker);
+  function paintBlocker(addon, error=false) {
+    const active = !!addon?.isActive;
+    shield.setAttribute("aria-pressed", String(active));
+    shield.toggleAttribute("data-error",error);
+    shield.setAttribute("aria-label", "uBlock Origin " + (error ? "unavailable, retry" : active ? "on" : "off"));
+  }
+  async function toggleBlocker() {
+    if (shield.disabled) return;
+    shield.disabled = true;
+    shield.setAttribute("aria-busy","true");
+    let addon;
+    try {
+      addon = await addons.getAddonByID(uboID);
+      if (!addon) {
+        const install = await addons.getInstallForURL(
+          "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi",
+          {telemetryInfo:{source:"other"}}
+        );
+        install.addListener({
+          onDownloadEnded(task) {
+            const a = task.addon;
+            if (a?.id !== uboID || a.type !== "extension" || a.appDisabled ||
+                !(a.signedState >= addons.SIGNEDSTATE_SIGNED)) {
+              task.cancel();
+              return false;
+            }
+            return true;
+          }
+        });
+        await install.install();
+        addon = await addons.getAddonByID(uboID);
+        if (!addon || addon.appDisabled) throw Error("Incompatible uBlock Origin");
+        if (addon.userDisabled) await addon.enable();
+      } else if (addon.isActive) {
+        await addon.disable();
+      } else {
+        if (addon.appDisabled) throw Error("uBlock Origin unavailable");
+        await addon.enable();
+      }
+      paintBlocker(addon);
+    } catch (error) {
+      paintBlocker(addon,true);
+      console.error("uBlock Origin",error);
+    } finally {
+      shield.disabled = false;
+      shield.removeAttribute("aria-busy");
+    }
+  }
+  const updateBlocker = a => { if (a.id === uboID) paintBlocker(a); };
+  const events = {onEnabled:updateBlocker, onDisabled:updateBlocker, onInstalled:updateBlocker,
+    onUninstalled(a) { if (a.id === uboID) paintBlocker(null); }};
+  addons.addAddonListener(events);
+  window.addEventListener("unload",()=>addons.removeAddonListener(events),{once:true});
+  addons.getAddonByID(uboID).then(a=>paintBlocker(a),()=>paintBlocker(null,true));
   document.getElementById("navigator-toolbox").append(bar);
   function refresh() {
     const spec = gBrowser.currentURI.spec;
@@ -59,7 +117,51 @@ window.addEventListener("load", () => {
     gBrowser.selectedBrowser.focus();
     openTrustedLinkIn(home+"?q="+encodeURIComponent(text),"current");
   });
-  const listener = {onLocationChange:refresh,onStateChange(browser,request,flags) {
+  // Only trim a lone local page after a quiet interval.
+  let trimTimer = 0, trimIdle = 0;
+  let lastTrim = -Infinity;
+  let startupTrim = true;
+  let sawResults = false;
+  function localPage() {
+    const uri = gBrowser.currentURI.spec;
+    return uri === home || uri.startsWith(home+"?q=");
+  }
+  function canTrim() {
+    return gBrowser.tabs.length === 1 && localPage() &&
+      !gBrowser.selectedTab.hasAttribute("busy") && document.activeElement !== input &&
+      !bar.hasAttribute("data-reel") && !window.closed;
+  }
+  function scheduleTrim() {
+    cancelTrim();
+    if (!localPage()) return;
+    if (gBrowser.currentURI.spec !== home) sawResults = true;
+    if (!startupTrim && (!sawResults || gBrowser.currentURI.spec !== home ||
+        performance.now() - lastTrim < 90000)) return;
+    trimTimer = setTimeout(() => {
+      if (!canTrim()) return;
+      trimIdle = window.requestIdleCallback(() => {
+        trimIdle = 0;
+        if (!canTrim() || performance.now() - lastTrim < 90000) return;
+        if (startupTrim) {
+          startupTrim = false;
+          sawResults = false;
+        } else {
+          lastTrim = performance.now();
+          sawResults = false;
+        }
+        Services.obs.notifyObservers(null,"memory-pressure","heap-minimize");
+      });
+    }, startupTrim ? 4000 : 16000);
+  }
+  function cancelTrim() {
+    clearTimeout(trimTimer);
+    if (trimIdle) window.cancelIdleCallback(trimIdle);
+  }
+  window.addEventListener("keydown",cancelTrim,true);
+  window.addEventListener("pointerdown",cancelTrim,true);
+  window.addEventListener("unload",cancelTrim,{once:true});
+  scheduleTrim();
+  const listener = {onLocationChange(){ refresh(); scheduleTrim(); },onStateChange(browser,request,flags) {
     if(flags & Ci.nsIWebProgressListener.STATE_STOP) refresh();
   }};
   gBrowser.addProgressListener(listener);

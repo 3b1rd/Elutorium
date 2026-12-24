@@ -1,9 +1,11 @@
 """Refresh artwork on the staged copy only, preserving SDK snapshots."""
+import json
 import shutil
 import sys
 import zipfile
 from pathlib import Path
-from overlay import UI, archive
+import parent
+from overlay import UI, archive, COMMANDS, THEME, transform
 
 def refresh(tree):
     browser = tree/'browser'
@@ -20,11 +22,23 @@ def refresh(tree):
     assets['about-wordmark.svg'] = assets['firefox-wordmark.svg'] = wordmark
     temp = path.with_suffix('.branding')
     with archive(path) as old, zipfile.ZipFile(temp,'w') as new:
+        if not {COMMANDS, THEME}.issubset(old.namelist()):
+            raise ValueError("Missing browser toolbar resources")
         if 'chrome/browser/content/branding/about-logo.svg' not in old.namelist():
             raise ValueError('Unexpected branding layout')
         for entry in old.infolist():
             name = entry.filename
             data = assets.get(name.split('/')[-1]) if '/content/branding/' in name else None
+            if name == 'chrome/browser/content/browser/built_in_addons.json':
+                manifest = json.loads(old.read(entry))
+                unused = {'formautofill@mozilla.org', 'ipp-activator@mozilla.com'}
+                manifest['builtins'] = [item for item in manifest['builtins']
+                                        if item['addon_id'] not in unused]
+                data = json.dumps(manifest).encode()
+            if name in (parent.GLUE, parent.WINDOW):
+                data = parent.transform(name, old.read(entry))
+            if name in (COMMANDS, THEME):
+                data = transform(name, old.read(entry))
             if data is not None:
                 new.writestr(name,data)
             else:

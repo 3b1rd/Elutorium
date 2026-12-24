@@ -1,0 +1,29 @@
+"""Generate constant pages, preferences and an empty Places seed at build time."""
+import base64
+import json
+from pathlib import Path
+import sqlite3
+from string import Template
+import sys
+
+ui = Path(sys.argv[1])
+page = Template((ui/'page.html').read_text())
+for home in (True, False):
+    mode = 'home' if home else 'results'
+    text = page.substitute(favicon=base64.b64encode((ui/'icons/32.png').read_bytes()).decode(),
+        title='Elutorium' if home else '@QUERY@', css=(ui/'theme.css').read_text(), mode=mode,
+        heading='<header>'+(ui/'mark.svg').read_text()+'<h1>Elutorium</h1></header>' if home else '',
+        focus='autofocus' if home else '', value='' if home else '@QUERY@', content='' if home else '@BODY@')
+    (ui/(mode+'.html')).write_text(text)
+prefs = json.loads((ui/'prefs.json').read_text())
+(ui/'defaults.js').write_text(''.join(f'user_pref("{k}", {json.dumps(v)});\n' for k,v in prefs.items()))
+with sqlite3.connect(ui/'places.seed') as db:
+    db.execute('PRAGMA page_size=4096')
+    db.execute('VACUUM')
+# The same Gecko build ID can be reused across multiple toolbar revisions.
+import hashlib
+digest = hashlib.sha256()
+digest.update(Path(__file__).with_name("parent.py").read_bytes())
+for name in ('navigation.js','reel.js','chrome.css'):
+    digest.update((ui/name).read_bytes())
+(ui/'toolbar.sha256').write_text(digest.hexdigest())
