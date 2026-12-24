@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Elutorium
+Exec=/usr/bin/elutorium
+Icon=elutorium
+Terminal=false
+Categories=Network;WebBrowser;
+StartupWMClass=elutorium

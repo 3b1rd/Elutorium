@@ -1,0 +1,23 @@
+mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-elutorium
+ac_add_options --enable-application=browser
+ac_add_options --with-branding=browser/branding/unofficial
+ac_add_options --disable-debug
+ac_add_options --disable-tests
+ac_add_options --disable-updater
+mk_add_options MOZ_MAKE_FLAGS="-j2"
+ac_add_options --disable-debug-symbols
+ac_add_options --enable-optimize=-Os
+ac_add_options --disable-webrtc
+ac_add_options --disable-webspeech
+ac_add_options --disable-printing
+ac_add_options --disable-real-time-tracing
+ac_add_options --disable-startupcache
+ac_add_options --disable-backgroundtasks
+ac_add_options --disable-crashreporter
+ac_add_options --disable-system-extension-dirs
+if test "${ELUTORIUM_TEST_DRIVER:-0}" != 1; then
+    ac_add_options --disable-webdriver
+fi
+if test "$(uname -m)" = x86_64; then
+    ac_add_options --disable-eme
+fi

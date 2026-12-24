@@ -1,0 +1,58 @@
+:root {
+  color-scheme:dark;
+  --surface:#131217;
+  --container:#28262f;
+  --ink:#ebe7f2;
+  --muted:#c9c4d2;
+  --primary:#cebdff;
+  --on-primary:#342460;
+  --outline:#524c60;
+}
+* {box-sizing:border-box}
+body {
+  margin:0; background:var(--surface); color:var(--ink);
+  font:17px/1.5 "Roboto", "Noto Sans", system-ui, sans-serif;
+}
+main {max-width:780px;padding:36px 24px 64px;margin:auto}
+.home {min-height:100svh;display:flex;flex-direction:column;justify-content:center;
+  padding-bottom:clamp(36px,14vh,165px);max-width:704px}
+header {display:flex;align-items:center;justify-content:center;gap:12px;margin:0 0 36px}
+header svg {width:1.24em}
+header,h1 {font-size:clamp(34px,7vw,62px);font-weight:500;line-height:1.1;letter-spacing:-.055em}
+h1 {margin:0}
+form {display:flex;align-items:center;gap:16px;background:var(--container);
+  border-radius:40px;padding:9px 10px 9px 23px;border:1px solid transparent}
+form:focus-within {border-color:var(--primary);background:#2c2936}
+form>svg {width:24px;color:var(--muted);flex:none}
+input {font:inherit;min-width:0;flex:1;background:none;color:inherit;border:0;
+  caret-color:var(--primary);outline:none;padding:0}
+input::placeholder {color:var(--muted)}
+button {cursor:pointer;border:none;background:var(--primary);color:var(--on-primary);
+  border-radius:50%;width:46px;height:46px;display:grid;place-items:center;flex:none}
+button:hover {background:#e2d7ff}
+button:active {transform:scale(.94)}
+button:focus-visible {outline:2px solid white;outline-offset:3px}
+article {margin:32px 12px;overflow-wrap:anywhere}
+a {color:var(--primary);text-decoration:none;font-size:21px}
+a:hover {text-decoration:underline}
+a:visited {color:#ebbbda}
+small {display:block;color:#91d9cc;margin-bottom:4px}
+p {margin:.3em 0;color:var(--muted)}
+main>p {padding:24px 12px}
+@media(max-width:480px){main{padding-inline:14px}form{gap:10px;padding-left:16px}input{font-size:16px}}
+.results form {display:none}
+.results {padding-top:2px}
+@media (max-height:540px), (max-width:680px) {
+  .home {max-width:520px;padding:12px clamp(14px,5vw,36px) 9vh}
+  header {margin-bottom:22px;gap:8px}
+  header,h1 {font-size:clamp(29px,7vw,42px)}
+  form {padding:5px 6px 5px 16px;gap:10px}
+  form>svg {width:21px}
+  button {width:42px;height:42px}
+  body {font-size:16px;line-height:1.35}
+  .results {padding:0 16px 16px}
+  article {margin:16px 0}
+  article p {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  a {font-size:18px}
+  small {margin-bottom:2px}
+}

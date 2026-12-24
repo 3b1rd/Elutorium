@@ -1,0 +1,73 @@
+/* Elutorium window. Leave Gecko notification panels and permission prompts intact. */
+:root {color-scheme:dark!important; --toolbar-bgcolor:#131217!important;
+  --tabpanel-background-color:#131217!important; --lwt-accent-color:#131217!important}
+#TabsToolbar, #PersonalToolbar, #toolbar-menubar, #PanelUI-button,
+#sidebar-main, #sidebar-box, #sidebar-splitter, #vertical-tabs,
+#context-openlink, #context-openlinkprivate, #context-bookmarklink, #context-searchselect,
+#context-searchselect-private, #context-bookmarkpage {display:none!important}
+#navigator-toolbox {border:none!important}
+#nav-bar {min-height:0!important;height:0!important;overflow:hidden!important;
+  padding:0!important;border:none!important;opacity:0!important;pointer-events:none!important}
+:root#main-window {--window-min-width:300px!important; min-width:300px!important}
+#el-nav {display:flex;align-items:center;gap:2px;box-sizing:border-box;
+  width:100%;min-width:0;padding:2px 6px;background:#1d1b23;color:#ede8f5;
+  border-bottom:1px solid #36323f; -moz-window-dragging:no-drag}
+#el-nav button {appearance:none;display:grid;place-items:center;flex:0 0 42px;
+  min-width:0;width:42px;height:42px;padding:0;margin:0;border:0;border-radius:22px;
+  background:transparent;color:inherit;cursor:pointer}
+#el-nav button:disabled {color:#766f83;cursor:default}
+#el-nav button:enabled:hover {background:#393344}
+#el-nav button:enabled:active {background:#52456b}
+#el-nav button:focus-visible {outline:2px solid #cebdff;outline-offset:-3px}
+#el-nav #el-home {color:#d2c0ff}
+#el-nav svg {width:21px;height:21px;fill:none;stroke:currentColor;
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#el-address {appearance:none;box-sizing:border-box;flex:1 1 0;min-width:0;
+  width:0;height:36px;margin:0 4px;padding:0 14px;font:15px/1.2 system-ui,sans-serif;
+  color:#eeeaf6;caret-color:#cebdff;background:#302d39;border:1px solid transparent;
+  border-radius:24px;outline:none;direction:ltr}
+#el-address::placeholder {color:#c6becf;opacity:1}
+#el-address:focus {border-color:#cebdff;background:#292633}
+@media (max-width:450px) {
+  #el-nav {padding-inline:2px;gap:0}
+  #el-nav button {width:38px;flex-basis:38px}
+  #el-address {padding-inline:9px;margin:0 2px;font-size:14px}
+}
+@media (max-width:390px) {#el-nav:focus-within:has(input:focus) #el-forward,
+  #el-nav:has(input:focus) #el-reload {display:none}}
+/* The Firefox URL bar is a top-layer popover, outside the nav-bar clip. */
+#urlbar, #urlbar-input-container, #urlbar-results, #urlbar .urlbarView {
+  visibility:hidden!important;opacity:0!important;pointer-events:none!important
+}
+
+/* Suppress chrome hints, not permission prompts or web page tooltips. */
+#UITourTooltip, #UITourHighlightContainer, #confirmation-hint,
+#feature-callout, .featureCallout, #contextual-feature-recommendation,
+#cfr-notification-container, #firefox-view-button, #tabbrowser-tab-tooltip,
+#navigator-toolbox tooltip {
+  display:none!important
+}
+
+/* A single notched dial unfolds across the existing toolbar. */
+#el-nav:not([data-reel]) .el-slot,
+#el-nav[data-reel] > :not(.el-slot,#el-reel) {display:none!important}
+#el-nav #el-reel {
+  height:32px;flex-basis:37px;border-radius:11px;background:#d1bcff;color:#321c55;
+  font:700 14px/1 monospace;letter-spacing:-.03em;touch-action:none;
+  clip-path:polygon(0 0,100% 0,100% 40%,91% 50%,100% 60%,100% 100%,0 100%,0 60%,9% 50%,0 40%)
+}
+#el-nav #el-reel:hover,#el-nav #el-new:hover {background:#e5d7ff}
+#el-nav[data-reel] #el-reel {font:22px/1 system-ui;background:#383145;color:#e3d6ff}
+#el-nav #el-pick {
+  display:block;flex:1 1 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font:500 14px/1.3 system-ui,sans-serif;background:#302b3b;color:#e7dcff;
+  height:36px;border-radius:12px;padding:0 10px;touch-action:none;unicode-bidi:isolate
+}
+#el-nav #el-new {height:36px;background:#d1bcff;color:#321c55;border-radius:13px}
+#el-nav #el-close:enabled {color:#ffb4ad}
+#el-nav #el-sleep:enabled {color:#8edfc8}
+@media (max-width:390px) {
+  #el-nav[data-reel] button {width:32px;flex-basis:32px}
+  #el-nav #el-pick {padding:0 5px;font-size:12px}
+  #el-nav:not([data-reel]) #el-forward:disabled {display:none}
+}
