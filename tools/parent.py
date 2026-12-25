@@ -15,7 +15,7 @@ def replace(text, old, new):
         raise ValueError('Unexpected ESR source near ' + old[:70])
     return text.replace(old, new)
 
-def transform(name, data):
+def first_pass(name, data):
     text = data.decode()
     if name == PRELOADER:
         anchor = """void ScriptPreloader::CacheWriteComplete() {
@@ -100,10 +100,90 @@ def transform(name, data):
         raise ValueError(name)
     return text.encode()
 
+V2 = '// Elutorium parent memory v2'
+
+def transform(name, data):
+    text = first_pass(name, data).decode()
+    if V2 in text:
+        return text.encode()
+    if name == WINDOW:
+        text = replace(text, '    gURLBar.initPlaceHolder();', '    '+V2)
+        text = replace(text, '    gURLBar.delayedStartupInit();', '')
+        for task in ('NewTabPagePreloading.maybeCreatePreloadedBrowser(window);',
+                     'await gProfiles.init();'):
+            text = replace(text, '    scheduleIdleTask(async () => {\n      '+task+'\n    });', '')
+    elif name == GLUE:
+        text = replace(text, """      function searchBackgroundChecks() {
+        lazy.SearchService.runBackgroundChecks();
+      },""", '      '+V2)
+    elif name == NATIVE:
+        # Keep the existing GC/CC sequencing. Extra cleanup is limited to the
+        # main process when the foreground content page cache pref is off.
+        anchor = 'void nsJSContext::EndCycleCollectionCallback('
+        helper = """#if defined(MOZ_MEMORY)
+// Elutorium parent memory v2
+static bool ShouldReclaimBrowserPages() {
+  if (StaticPrefs::
+          dom_memory_foreground_content_processes_have_larger_page_cache()) {
+    return true;
+  }
+  if (sShuttingDown || XRE_GetProcessType() != GeckoProcessType_Default) {
+    return false;
+  }
+  MOZ_ASSERT(NS_IsMainThread());
+  static TimeStamp sLastRequest;
+  const TimeStamp now = TimeStamp::Now();
+  if (!sLastRequest.IsNull() &&
+      now - sLastRequest < TimeDuration::FromSeconds(30)) {
+    return false;
+  }
+  sLastRequest = now;
+  return true;
+}
+#endif
+
+"""
+        pref = 'dom_memory_foreground_content_processes_have_larger_page_cache()'
+        text = replace(text, 'else if (\n      StaticPrefs::\n          '+pref+') {',
+                       'else if (ShouldReclaimBrowserPages()) {')
+        text = replace(text, 'if (freeDirty &&\n          StaticPrefs::\n              '+pref+') {',
+                       'if (freeDirty && ShouldReclaimBrowserPages()) {')
+        text = replace(text, anchor, helper+anchor)
+        text = replace(text, '      pref = 20;\n    } else if (key == JSGC_MALLOC_THRESHOLD_BASE',
+                       '''      pref = 20;
+    } else if (key == JSGC_LOW_FREQUENCY_HEAP_GROWTH && pref == 150) {
+      pref = 135;
+    } else if (key == JSGC_MALLOC_THRESHOLD_BASE''')
+    elif name == PRELOADER:
+        # Cache entries are ordered by load time. Keep large stencils off
+        # the main thread. The existing else branch enables on-demand decode.
+        text = replace(text, '      if (script->mOriginalProcessTypes.contains(CurrentProcessType())) {',
+                       """      // Elutorium parent memory v2
+      constexpr size_t kEagerPrefix = 8 * 1024 * 1024;
+      const bool deferSmall = XRE_IsParentProcess() && mChildCache &&
+                              script->mOffset >= kEagerPrefix &&
+                              script->mSize < MAX_MAINTHREAD_DECODE_SIZE;
+      if (!deferSmall &&
+          script->mOriginalProcessTypes.contains(CurrentProcessType())) {""")
+    else:
+        raise ValueError(name)
+    return text.encode()
+
+
 def apply(tree):
+    if __package__:
+        from . import compact
+    else:
+        import compact
     if (tree/'browser/config/version.txt').read_text().strip() != '153.9.0':
         raise ValueError('Expected Gecko 153.9.0')
     edits = {}
+    for rel, change in [(compact.CONTENT,compact.media),(compact.SOURCE,compact.patch)]:
+        path = tree/rel
+        before = path.read_bytes()
+        after = change(before)
+        if after != before:
+            edits[path] = after
     for key, rel in PATHS.items():
         path = tree/rel
         before = path.read_bytes()

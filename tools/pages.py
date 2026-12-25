@@ -7,8 +7,11 @@ from string import Template
 import sys
 
 ui = Path(sys.argv[1])
-page = Template((ui/'page.html').read_text())
+source = (ui/'page.html').read_text()
+# Results use the toolbar. Omit the redundant hidden search form.
+results = source[:source.index('<form ')] + source[source.index('</form>')+7:]
 for home in (True, False):
+    page = Template(source if home else results)
     mode = 'home' if home else 'results'
     text = page.substitute(favicon=base64.b64encode((ui/'icons/32.png').read_bytes()).decode(),
         title='Elutorium' if home else '@QUERY@', css=(ui/'theme.css').read_text(), mode=mode,
@@ -30,6 +33,8 @@ with sqlite3.connect(ui/'places.seed') as db:
 import hashlib
 digest = hashlib.sha256()
 digest.update(Path(__file__).with_name("parent.py").read_bytes())
-for name in ('navigation.js','reel.js','chrome.css','ElutoriumVeil.sys.mjs'):
+digest.update(Path(__file__).with_name("compact.py").read_bytes())
+digest.update(Path(__file__).with_name("brand.py").read_bytes())
+for name in ('navigation.js','reel.js','chrome.css','ElutoriumVeil.sys.mjs','ElutoriumGuardChild.sys.mjs'):
     digest.update((ui/name).read_bytes())
 (ui/'toolbar.sha256').write_text(digest.hexdigest())

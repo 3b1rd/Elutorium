@@ -18,55 +18,131 @@ function installReel() {
   pick.dir = "auto";
   pick.setAttribute("aria-live","polite");
   tool("next","Next tab","M9 5l7 7-7 7",()=>browse(1));
-  const sleep = tool("sleep","Unload background tab","M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z",park);
-  const close = tool("close","Close highlighted tab","M6 6l12 12M6 18 18 6",()=>{
-    if (candidate && tabs().length>1) gBrowser.removeTab(candidate,{animate:false});
-  });
   const eclipse = tool("veil",veil ? "Close private window" : "New private window (Ctrl+Shift+P)",
-    "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M8 4a9 9 0 0 1 0 16M2 17l20-10",event=>{
+    veil ? exitVeilPath : "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M8 4a9 9 0 0 1 0 16M2 17l20-10",event=>{
       exit();
       if (veil) BrowserCommands.tryToCloseWindow(event);
       else openVeil();
     });
   eclipse.setAttribute("title",eclipse.getAttribute("aria-label"));
   eclipse.disabled = !PrivateBrowsingUtils.enabled;
-  tool("new","New tab (Ctrl+T)","M12 5v14M5 12h14",()=>{
+  const sleep = tool("sleep","Unload background tab","M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z",()=>park());
+  const close = tool("close","Close highlighted tab","M6 6l12 12M6 18 18 6",event=>{
+    if (!candidate || candidate.closing || !tabs().includes(candidate)) return;
+    if (gBrowser.tabs.length === 1) BrowserCommands.tryToCloseWindow(event);
+    else gBrowser.removeTab(candidate,{animate:false});
+  });
+  const create = tool("new","New tab (Ctrl+T)","M12 5v14M5 12h14",()=>{
     exit();
     gBrowser.selectedTab = gBrowser.addTrustedTab(home, {inBackground:false});
     gBrowser.selectedBrowser.focus();
   });
+  // A single deadline per window. Do not keep closed tabs alive.
+  const due = new WeakMap();
+  let timer, closed = false;
+  const age = 5 * 60 * 1000;
   function available(t) {
     return t && t.isConnected && !t.selected && !t.closing && !t.pinned &&
-      !["busy","pending","soundplaying","sharing","undiscardable","pictureinpicture"]
-        .some(a=>t.hasAttribute(a));
+      !["busy","pending","soundplaying","sharing","undiscardable","pictureinpicture","activemedia-blocked"]
+        .some(a=>t.hasAttribute(a)) && t.linkedBrowser?.isRemoteBrowser &&
+      /^https?:/.test(t.linkedBrowser.currentURI.spec) && !t.linkedBrowser.hasBeforeUnload;
   }
-  async function park() {
-    const t = candidate;
+  async function park(t = candidate, automatic = false) {
     if (parking || !available(t)) return;
     parking = true;
     sleep.disabled = true;
     try {
+      const browser = t.linkedBrowser;
+      const accessed = t.lastAccessed;
+      const frame = browser.browsingContext;
+      const global = frame.currentWindowGlobal;
+      const {Downloads} = ChromeUtils.importESModule("resource://gre/modules/Downloads.sys.mjs");
+      const summary = await Downloads.getSummary(veil ? Downloads.PRIVATE : Downloads.PUBLIC);
+      if (!summary.allHaveStopped || !available(t)) return;
+      const {registerGuard} = ChromeUtils.importESModule("resource:///modules/ElutoriumVeil.sys.mjs");
+      registerGuard();
+      const frames = () => frame.getAllBrowsingContextsInSubtree().map(c=>c.currentWindowGlobal);
+      const before = frames();
+      if (!global || !before.includes(global) || global.hasActivePeerConnections()) return;
       await gBrowser.prepareDiscardBrowser(t);
-      if (available(t) && candidate===t) gBrowser.discardBrowser(t,false);
+      const safe = await Promise.all(before.map(w=>w.getActor("ElutoriumGuard").sendQuery("CanSleep")));
+      if (closed || !safe.every(Boolean) || !summary.allHaveStopped || !available(t) ||
+          accessed !== t.lastAccessed || browser !== t.linkedBrowser || frame !== browser.browsingContext ||
+          (!automatic && candidate !== t) || global.hasActivePeerConnections()) return;
+      const after = frames();
+      if (before.length === after.length && after.every((w,i)=>w===before[i]))
+        gBrowser.discardBrowser(t,false);
+    } catch (error) {
+      // Navigation or a disappearing frame must leave the tab awake.
+      console.debug("Elutorium skipped hibernation",error);
     } finally {
       parking = false;
-      show();
+      if (!closed) show();
     }
   }
+  function schedule() {
+    clearTimeout(timer);
+    if (closed) return;
+    let next = Infinity;
+    const now = performance.now();
+    for (const t of tabs()) {
+      if (t.selected || t.hasAttribute("pending") || t.closing || t.pinned) {
+        due.delete(t);
+        continue;
+      }
+      if (!due.has(t)) due.set(t,now+age);
+      next = Math.min(next,due.get(t));
+    }
+    if (Number.isFinite(next)) timer = setTimeout(()=>hibernate(false),Math.max(1,next-now));
+  }
+  async function hibernate(pressure) {
+    if (closed || parking) {
+      if (!pressure && !closed) timer = setTimeout(schedule,1000);
+      return;
+    }
+    const now = performance.now();
+    let oldest;
+    for (const t of tabs()) {
+      if (!due.has(t) || (!pressure && due.get(t)>now)) continue;
+      if (!available(t)) { due.set(t,now+age); continue; }
+      if (!oldest || due.get(t)<due.get(oldest)) oldest=t;
+    }
+    if (oldest) {
+      due.set(oldest,now+age);
+      await park(oldest,true);
+    }
+    schedule();
+  }
+  const pressure = (_,topic,reason)=>{
+    if (reason==="low-memory" || reason==="low-memory-ongoing") hibernate(true);
+  };
+  Services.obs.addObserver(pressure,"memory-pressure");
+  window.addEventListener("unload",()=>{
+    closed=true;
+    clearTimeout(timer);
+    Services.obs.removeObserver(pressure,"memory-pressure");
+  },{once:true});
+  schedule();
   function show() {
     const list = tabs();
     if (candidate && !list.includes(candidate)) candidate = gBrowser.selectedTab;
     const t = candidate || gBrowser.selectedTab;
     const n = list.indexOf(t)+1;
-    reel.textContent = candidate ? "×" : (veil ? "P" + n : String(n).padStart(2,"0"));
-    reel.setAttribute("aria-label", candidate ? "Exit tab reel" : (veil ? "Private tabs " : "Tabs ")+n+" / "+list.length);
-    reel.setAttribute("aria-expanded",String(!!candidate));
+    const dial = candidate ? "×" : (veil ? "P" + n : String(n).padStart(2,"0"));
+    if (reel.textContent !== dial) reel.textContent = dial;
+    const title = candidate ? "Exit tab reel" : (veil ? "Private tabs " : "Tabs ")+n+" / "+list.length;
+    if (reel.getAttribute("aria-label") !== title) reel.setAttribute("aria-label",title);
+    if (reel.getAttribute("aria-expanded") !== String(!!candidate)) reel.setAttribute("aria-expanded",String(!!candidate));
     bar.toggleAttribute("data-reel",!!candidate);
-    if (!candidate) { pick.textContent = ""; return; }
+    if (!candidate) { if (pick.firstChild) pick.textContent = ""; return; }
     const label = n+"/"+list.length+"  "+(t.hasAttribute("pending") ? "☾ " : "")+(t.label || "…");
-    pick.textContent = label;
-    pick.setAttribute("aria-label","Go · "+label);
-    close.disabled = list.length<=1;
+    pick.toggleAttribute("data-asleep",t.hasAttribute("pending"));
+    if (pick.textContent !== label) {
+      pick.textContent = label;
+      pick.setAttribute("aria-label","Go · "+label);
+    }
+    const action = gBrowser.tabs.length === 1 ? "Close window (last tab)" : "Close highlighted tab";
+    if (close.getAttribute("aria-label") !== action) close.setAttribute("aria-label",action);
     sleep.disabled = parking || !available(t);
   }
   function exit() {
@@ -121,6 +197,12 @@ function installReel() {
     if (e.isComposing || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (e.altKey && e.code==="KeyT") candidate ? exit() : browse(0);
     else if (!candidate || e.altKey) return;
+    else if (e.key==="Home") {candidate=tabs()[0];browse(0);}
+    else if (e.key==="End") {candidate=tabs().at(-1);browse(0);}
+    else if (e.key==="Delete" && !e.repeat) close.click();
+    else if (e.code==="KeyS" && !e.repeat) sleep.click();
+    else if (e.code==="KeyN" && !e.repeat) create.click();
+    else if (e.code==="KeyP" && !e.repeat && !veil) eclipse.click();
     else if (e.key==="Escape") exit();
     else if (e.key==="ArrowLeft") browse(-1);
     else if (e.key==="ArrowRight") browse(1);
@@ -135,15 +217,23 @@ function installReel() {
   const container = gBrowser.tabContainer;
   container.addEventListener("TabSelect",()=>{
     candidate=null;
+    schedule();
     input.blur();
     show();
     refresh();
   });
-  for (const type of ["TabOpen","TabClose","TabMove","TabShow","TabHide"]) {
-    container.addEventListener(type,()=>queueMicrotask(show));
+  let queued = false;
+  function updateTabs() {
+    if (queued) return;
+    queued=true;
+    queueMicrotask(()=>{queued=false; if (!closed) {schedule();show();}});
+  }
+  for (const type of ["TabPinned","TabUnpinned","TabOpen","TabClose","TabMove","TabShow","TabHide"]) {
+    container.addEventListener(type,updateTabs);
   }
   container.addEventListener("TabAttrModified",e=>{
     if (candidate && e.target===candidate) show();
+    if (e.detail?.changed?.includes("pending")) updateTabs();
   });
   show();
 }

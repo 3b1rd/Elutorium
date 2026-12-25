@@ -61,15 +61,15 @@ def query(text):
         return "ok"
     out = []
     for result in rc.get_ordered_results():
-        item = result.as_dict()
-        url = item.get('url') or ''
+        # Read only rendered fields from MainResult or LegacyResult.
+        url = getattr(result, "url", None) or ''
         try:
             parts = urlsplit(url)
             if parts.scheme not in ('http','https') or not parts.hostname or parts.username is not None:
                 continue
         except ValueError:
             continue
-        fields = (parts.hostname, url, item.get('title') or url, item.get('content') or '')
+        fields = (parts.hostname, url, getattr(result, "title", None) or url, getattr(result, "content", None) or '')
         out.append('<article><small>%s</small><a href="%s">%s</a><p>%s</p></article>' %
                    tuple(html.escape(str(x)) for x in fields))
     if not out and rc.unresponsive_engines:
@@ -77,7 +77,7 @@ def query(text):
     return ''.join(out) or '<p>No results found.</p>'
 
 if __name__ == '__main__':
-    with tempfile.TemporaryDirectory(prefix='elutorium-', dir='/dev/shm' if PRIVATE else None) as folder:
+    with tempfile.TemporaryDirectory(prefix='elutorium-', dir='/dev/shm' if PRIVATE or os.access('/dev/shm', os.W_OK | os.X_OK) else None) as folder:
         setup(folder)
         if OFFLINE:
             assert query('sample') == 'ok'
@@ -94,3 +94,4 @@ if __name__ == '__main__':
                     except Exception:
                         packet = b'<p>Local search failed. Reload to try again.</p>'
                     channel.sendall(len(packet).to_bytes(4, 'big') + packet)
+                    del packet

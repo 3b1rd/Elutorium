@@ -3,7 +3,7 @@
 set -euo pipefail
 dir=$(cd "$(dirname "$0")" && pwd -P)
 arch=$(uname -m)
-bundle=${1:-"$dir/elutorium-1.1.0.$arch.flatpak"}
+bundle=${1:-"$dir/elutorium-1.1.5.$arch.flatpak"}
 [[ -s $bundle ]] || { echo "Missing bundle: $bundle" >&2; exit 1; }
 runtime=org.fedoraproject.Platform/$arch/f45
 if ! flatpak info --user --runtime "$runtime" >/dev/null 2>&1; then

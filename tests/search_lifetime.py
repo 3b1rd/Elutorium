@@ -57,6 +57,7 @@ with tempfile.TemporaryDirectory() as tmp:
         get('/warm',{'X-Elutorium-Warm':'1'})
         wait(lambda:workers()==1)
         ordinary=probe('/?q=first')
+        assert ordinary==probe("/?q=example.org&search=1")
         assert ordinary.endswith('False') and ordinary==probe('/?q=second')
         private=probe('/veil/?q=third',1)
         assert private.endswith('True') and ordinary.split('-')[0]!=private.split('-')[0]

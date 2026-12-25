@@ -33,6 +33,7 @@ window.addEventListener("load", () => {
   bar.toggleAttribute("data-veil",veil);
   bar.addEventListener("el-private",openVeil);
   bar.setAttribute("aria-label","Navigation");
+  const exitVeilPath = "M17 5.3a8.5 8.5 0 1 0 0 13.4M10 12h12m-4-4 4 4-4 4";
   const button = (name,title,d,action) => {
     const b = make("button");
     b.id = "el-"+name;
@@ -60,7 +61,7 @@ window.addEventListener("load", () => {
   bar.append(input);
   const reload = button("reload","Reload (Ctrl+R)","M20 10a8 8 0 1 0-1 7M20 4v6h-6",()=>BrowserCommands.reload());
   if (veil) {
-    const end = button("end-veil","Close private window","M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M9 9l6 6m0-6-6 6",event=>BrowserCommands.tryToCloseWindow(event));
+    const end = button("end-veil","Close private window",exitVeilPath,event=>BrowserCommands.tryToCloseWindow(event));
     end.setAttribute("title","Close private window");
   } else {
     // The profile's extension state is authoritative, including after updates.
@@ -137,15 +138,45 @@ window.addEventListener("load", () => {
     },true);
   }
   document.getElementById("navigator-toolbox").append(bar);
+  // Suppress provider-specific commands and always use this window's search route.
+  const menu = document.getElementById("contentAreaContextMenu");
+  if (menu) {
+    const item = document.createXULElement("menuitem");
+    item.id = "el-search-selection";
+    item.setAttribute("label", veil ? "Search in Veil" : "Search in Elutorium");
+    item.hidden = true;
+    menu.insertBefore(item,document.getElementById("context-searchselect"));
+    const selection = ()=>gContextMenu?.isTextSelected && !gContextMenu.onPassword ?
+      Array.from(gContextMenu.selectedText.trim().replace(/\s+/gu," ")).slice(0,1000).join("") : "";
+    menu.addEventListener("popupshowing",e=>{
+      if (e.target!==menu) return;
+      for (const id of ["context-searchselect","context-searchselect-private"]) {
+        const original = document.getElementById(id);
+        if (original) original.hidden = true;
+      }
+      item.hidden = !selection();
+    });
+    item.addEventListener("command",()=>{
+      const text = selection();
+      if (text) openTrustedLinkIn(home+"?q="+encodeURIComponent(text)+"&search=1","tab");
+    });
+  }
+  let lastSpec, displayText;
   function refresh() {
+    const browser = gBrowser.selectedBrowser;
     const spec = gBrowser.currentURI.spec;
-    back.disabled = !gBrowser.selectedBrowser.canGoBack;
-    forward.disabled = !gBrowser.selectedBrowser.canGoForward;
-    const local = spec === home || spec.startsWith(home+"?");
-    input.placeholder = spec===home ? (veil ? "Private" : "Home") : "Search or enter address";
-    if (document.activeElement!==input) {
-      input.value = local ? new URL(spec).searchParams.get("q") || "" : spec;
-      input.scrollLeft=0;
+    if (back.disabled === browser.canGoBack) back.disabled = !browser.canGoBack;
+    if (forward.disabled === browser.canGoForward) forward.disabled = !browser.canGoForward;
+    if (lastSpec !== spec) {
+      lastSpec = spec;
+      const placeholder = spec===home ? (veil ? "Private" : "Home") : "Search or enter address";
+      if (input.placeholder !== placeholder) input.placeholder = placeholder;
+      displayText = spec === home ? "" : spec.startsWith(home+"?") ?
+        new URL(spec).searchParams.get("q") || "" : spec;
+    }
+    if (document.activeElement!==input && input.value !== displayText) {
+      input.value = displayText;
+      input.scrollLeft = 0;
     }
   }
   input.addEventListener("focus",()=>input.select());

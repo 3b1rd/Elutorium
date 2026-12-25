@@ -2,7 +2,7 @@
   --surface:#101e1c;--container:#203832;--ink:#e0fff3;--primary:#99edcf;
   --on-primary:#063b2c;--muted:#bad2ca;--outline:#385e53
 }
-header {margin-bottom:26px}
+header {margin-bottom:clamp(18px,4vh,26px)}
 header h1 {letter-spacing:-.045em}
 form {border-radius:28px 12px 28px 12px}
 form:focus-within {background:#19362e}

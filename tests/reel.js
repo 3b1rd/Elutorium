@@ -32,5 +32,10 @@
   await wait(()=>gBrowser.visibleTabs.length===1);
   assert(gBrowser.selectedTab===original,"Unexpected remaining tab");
   if (button("nav").hasAttribute("data-reel")) button("reel").click();
+  button("reel").click();
+  assert(!button("close").disabled,"Last tab cannot be closed");
+  const order = ["veil","sleep","close","new"].map(button);
+  assert(order.slice(1).every((el,i)=>order[i].nextElementSibling===el),"Unexpected action order");
+  button("reel").click();
   return "Reel OK";
 })();

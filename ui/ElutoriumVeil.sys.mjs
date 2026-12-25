@@ -11,3 +11,13 @@ export function leaveVeil(rootURL) {
   fetch(rootURL+"veil-end",{headers:{"X-Elutorium-End":String(epoch)},
     credentials:"omit",cache:"no-store",redirect:"error"}).catch(()=>{});
 }
+
+let registered = false;
+export function registerGuard() {
+  if (registered) return;
+  ChromeUtils.registerWindowActor("ElutoriumGuard", {
+    child:{esModuleURI:"resource:///modules/ElutoriumGuardChild.sys.mjs"},
+    allFrames:true
+  });
+  registered = true;
+}

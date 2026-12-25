@@ -33,9 +33,43 @@ tree=$kit/build/firefox-153.9.0
 if [[ ! -d $tree ]]; then bash tools/source.sh; fi
 python3 tools/fix_manifest.py "$tree"
 python3 tools/overlay.py "$tree" --sync
+# Use a host toolchain for both WebAssembly builds, independent of mach taskgraph.
 if [[ -z ${ELUTORIUM_WASI_SYSROOT:-} ]]; then
-    echo "Using the previous Fedora build setting: Wasm library isolation disabled. Supply ELUTORIUM_WASI_SYSROOT to enable it."
+    sdk=$kit/build/wasi-sdk-27.0-x86_64-linux
+    if [[ ! -x $sdk/bin/clang++ ]]; then
+        archive=$sdk.tar.gz
+        digest=b7d4d944c88503e4f21d84af07ac293e3440b1b6210bfd7fe78e0afd92c23bc2
+        curl -fL --retry 3 "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-27/${archive##*/}" -o "$archive.part"
+        echo "$digest  $archive.part" | sha256sum -c -
+        temp_sdk=$(mktemp -d "$kit/build/wasi.XXXXXXXX")
+        trap 'rm -rf -- "$temp_sdk"' EXIT
+        tar -xzf "$archive.part" --strip-components=1 -C "$temp_sdk"
+        [[ -x $temp_sdk/bin/clang++ && -d $temp_sdk/share/wasi-sysroot ]]
+        mv -T "$temp_sdk" "$sdk"
+        trap - EXIT
+        rm -f "$archive.part"
+    fi
+    ELUTORIUM_WASI_SYSROOT=$sdk/share/wasi-sysroot
+    export WASM_CC=$sdk/bin/clang WASM_CXX=$sdk/bin/clang++
 fi
+[[ $ELUTORIUM_WASI_SYSROOT =~ ^/[[:alnum:]_./+-]+$ ]] || {
+    echo "Unsupported WASI path: $ELUTORIUM_WASI_SYSROOT. Avoid spaces and shell metacharacters." >&2
+    exit 1
+}
+[[ -d $ELUTORIUM_WASI_SYSROOT ]] || {
+    echo "Missing WASI sysroot: $ELUTORIUM_WASI_SYSROOT" >&2
+    exit 1
+}
+for lang in c c++; do
+    compiler=${WASM_CC:-clang}
+    header=string.h
+    if [[ $lang == c++ ]]; then compiler=${WASM_CXX:-clang++}; header=cstring; fi
+    wasm_target=wasm32-wasi
+    if [[ $("$compiler" -dumpversion | cut -d. -f1) -ge 22 ]]; then wasm_target=wasm32-wasip1; fi
+    printf '#include <%s>\nint main(void) { return 0; }\n' "$header" |
+        "$compiler" --target="$wasm_target" --sysroot="$ELUTORIUM_WASI_SYSROOT" -x "$lang" - -o build/probe.wasm
+done
+echo "WASI C and C++ link checks passed."
 # pkgconf may escape individual UTF-8 bytes. Gecko splits flags without unescaping.
 pc=$kit/build/elutorium-pkg-config
 cat > "$pc.new" <<'PY'
@@ -81,18 +115,14 @@ PY
     {
         echo "ac_add_options --target=$cpu-unknown-linux-gnu"
         echo "ac_add_options --with-sysroot=$root"
-        echo "ac_add_options --disable-bootstrap"
+        echo "ac_add_options --enable-sandbox"
         echo "export PKG_CONFIG='$pc'"
         echo "export CC='clang --gcc-install-dir=$gcc'"
         echo "export CXX='clang++ --gcc-install-dir=$gcc'"
         if [[ $cpu == x86_64 ]]; then echo "ac_add_options --disable-eme"; fi
         if [[ -n ${LIBCLANG_PATH:-} ]]; then echo "ac_add_options --with-libclang-path=$LIBCLANG_PATH"; fi
-        if [[ -n ${ELUTORIUM_WASI_SYSROOT:-} ]]; then
-            [[ $ELUTORIUM_WASI_SYSROOT =~ ^/[a-zA-Z0-9_./+-]+$ ]] || exit 2
-            echo "ac_add_options --with-wasi-sysroot=$ELUTORIUM_WASI_SYSROOT"
-        else
-            echo "ac_add_options --without-wasm-sandboxed-libraries"
-        fi
+        echo "ac_add_options --disable-bootstrap"
+        echo "ac_add_options --with-wasi-sysroot=$ELUTORIUM_WASI_SYSROOT"
     } >> "$cfg.new"
     if cmp -s "$cfg" "$cfg.new"; then rm "$cfg.new"; else mv "$cfg.new" "$cfg"; fi
     clang++ --target="$triple" --sysroot="$root" --gcc-install-dir="$gcc" -fuse-ld=lld \
@@ -106,6 +136,7 @@ CPP
     (cd "$tree"; MOZCONFIG="$cfg" ./mach configure)
     obj=$tree/obj-bookworm-$cpu
     python3 tools/check_build.py "$obj/config.status"
+    grep -Fq "'MOZ_USING_WASM_SANDBOXING': '1'" "$obj/config.status" || { echo "Wasm library sandbox missing for $cpu"; exit 1; }
     grep -Fq "'RUST_TARGET': '$cpu-unknown-linux-gnu'" "$obj/config.status"
     grep -Fq "$root" "$obj/config.status"
     python3 - "$obj" "$root" "$triple" "$gcc" <<'PY'

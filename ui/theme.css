@@ -16,8 +16,8 @@ body {
 main {max-width:780px;padding:36px 24px 64px;margin:auto}
 .home {min-height:100svh;display:flex;flex-direction:column;justify-content:center;
   padding-bottom:clamp(36px,14vh,165px);max-width:704px}
-header {display:flex;align-items:center;justify-content:center;gap:12px;margin:0 0 36px}
-header svg {width:1.24em}
+header {display:flex;align-items:center;justify-content:center;gap:clamp(10px,2vw,16px);margin:0 0 30px}
+header svg {width:1.14em;flex:none}
 header,h1 {font-size:clamp(34px,7vw,62px);font-weight:500;line-height:1.1;letter-spacing:-.055em}
 h1 {margin:0}
 form {display:flex;align-items:center;gap:16px;background:var(--container);
@@ -40,7 +40,11 @@ small {display:block;color:#91d9cc;margin-bottom:4px}
 p {margin:.3em 0;color:var(--muted)}
 main>p {padding:24px 12px}
 @media(max-width:480px){main{padding-inline:14px}form{gap:10px;padding-left:16px}input{font-size:16px}}
-.results form {display:none}
+.results article + article {border-top:1px solid color-mix(in srgb,var(--outline) 48%,transparent);padding-top:16px}
+.results article {margin-block:16px}
+.results article a {line-height:1.25}
+.results small {font-size:13px;letter-spacing:.015em}
+.results article a:focus-visible {outline:2px solid currentColor;outline-offset:3px}
 .results {padding-top:2px}
 @media (max-height:540px), (max-width:680px) {
   .home {max-width:520px;padding:12px clamp(14px,5vw,36px) 9vh}
@@ -51,7 +55,8 @@ main>p {padding:24px 12px}
   button {width:42px;height:42px}
   body {font-size:16px;line-height:1.35}
   .results {padding:0 16px 16px}
-  article {margin:16px 0}
+  .results article {margin:12px 0}
+  .results article + article {padding-top:12px}
   article p {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   a {font-size:18px}
   small {margin-bottom:2px}

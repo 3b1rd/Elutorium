@@ -1,4 +1,5 @@
 {
+  "browser.tabs.unloadOnLowMemory": false,
   "browser.ctrlTab.sortByRecentlyUsed": false,
   "browser.tabs.hoverPreview.enabled": false,
   "toolkit.telemetry.unified": false,
@@ -20,6 +21,7 @@
   "browser.newtabpage.activity-stream.feeds.telemetry": false,
   "browser.startup.page": 1,
   "browser.shell.checkDefaultBrowser": false,
+  "browser.tabs.closeWindowWithLastTab": true,
   "browser.tabs.warnOnClose": false,
   "browser.translations.automaticallyPopup": false,
   "browser.ml.chat.enabled": false,

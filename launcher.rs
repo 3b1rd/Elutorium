@@ -6,7 +6,10 @@ use std::{
     sync::mpsc::{self, SyncSender, RecvTimeoutError}, thread, time::Duration,
 };
 
-const IDLE: Duration = Duration::from_secs(20);
+fn normal_idle(previous: &mut Option<std::time::Instant>, now: std::time::Instant) -> Duration {
+    let repeated = previous.replace(now).is_some_and(|last| now.duration_since(last) < Duration::from_secs(30));
+    Duration::from_secs(if repeated {20} else {12})
+}
 const LIMIT: usize = 8192;
 // Epoch zero belongs to ordinary browsing. Closing Veil interrupts even a
 // blocked worker read. An older close cannot interrupt a newer window group.
@@ -74,6 +77,7 @@ impl Drop for Worker {
 
 fn search(dir: PathBuf, rx: mpsc::Receiver<Job>) {
     let mut worker: Option<Worker> = None;
+    let mut previous = None;
     let mut epoch = 0;
     let mut expires = std::time::Instant::now();
     loop {
@@ -104,7 +108,7 @@ fn search(dir: PathBuf, rx: mpsc::Receiver<Job>) {
                 let result = worker.as_mut().and_then(|w| w.query(&text).ok());
                 if let Some(body) = result {
                     expires = std::time::Instant::now() +
-                        if id == 0 { IDLE } else { Duration::from_secs(10) };
+                        if id == 0 { normal_idle(&mut previous, std::time::Instant::now()) } else { Duration::from_secs(10) };
                     let _ = reply.send(body);
                 } else { worker = None; }
             }
@@ -201,7 +205,7 @@ fn serve(mut conn: TcpStream, host: &str, ui: &Path, jobs: &SyncSender<Job>) -> 
     }
     let body = if q.is_empty() {
         fs::read_to_string(ui.join(if private {"veil-home.html"} else {"home.html"}))?
-    } else if let Some(dest) = address(q) {
+    } else if let Some(dest) = address(q).filter(|_| !params.split('&').any(|p| p == "search=1")) {
         return write!(conn, "HTTP/1.1 303 See Other\r\nLocation: {dest}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n");
     } else {
         let (reply, result) = mpsc::sync_channel(1);
@@ -308,5 +312,14 @@ fn routes() {
     assert_eq!(address("example.org/x").as_deref(), Some("https://example.org/x"));
     for invalid in ["search words","javascript:alert(1)","https://u@x","https://a\r\nx:1"] {
         assert!(address(invalid).is_none());
+    }
+}
+
+#[test]
+fn normal_search_bursts() {
+    let mut last = None;
+    let now = std::time::Instant::now();
+    for (offset, idle) in [(0,12),(8,20),(38,12)] {
+        assert_eq!(normal_idle(&mut last,now+Duration::from_secs(offset)),Duration::from_secs(idle));
     }
 }

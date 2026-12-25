@@ -62,3 +62,9 @@ edit('engines/duckduckgo.py', changes=[
 # Keep SafeLoader semantics and use the bundled libyaml extension when available.
 edit('settings_loader.py',changes=[('yaml.safe_load(settings_yaml)',
     'yaml.load(settings_yaml, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))')])
+
+# Web engines and the offline smoke fixture need only these two processors.
+edit('search/processors/__init__.py', [
+    ('from .online_dictionary import', 'logger = logger.getChild', '\n'),
+    ('OnlineParams | OnlineDictParams', 'OfflineParamTypes:', 'OnlineParams\n'),
+    ('        OnlineDictionaryProcessor.engine_type:', '    }', '')])

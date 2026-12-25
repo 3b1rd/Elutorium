@@ -1,4 +1,5 @@
 """Refresh artwork on the staged copy only, preserving SDK snapshots."""
+import compact
 import json
 import shutil
 import sys
@@ -21,21 +22,23 @@ def refresh(tree):
     wordmark = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 64"><text x="2" y="52" font-family="Roboto, sans-serif" font-size="56" fill="#c6b5ff" textLength="250" lengthAdjust="spacingAndGlyphs">Elutorium</text></svg>'
     assets['about-wordmark.svg'] = assets['firefox-wordmark.svg'] = wordmark
     temp = path.with_suffix('.branding')
-    with archive(path) as old, zipfile.ZipFile(temp,'w') as new:
+    with archive(path) as old, zipfile.ZipFile(temp,'w',zipfile.ZIP_DEFLATED) as new:
         if not {COMMANDS, THEME}.issubset(old.namelist()):
             raise ValueError("Missing browser toolbar resources")
         if 'chrome/browser/content/branding/about-logo.svg' not in old.namelist():
             raise ValueError('Unexpected branding layout')
         veil = "modules/ElutoriumVeil.sys.mjs"
         new.writestr(veil, (UI/"ElutoriumVeil.sys.mjs").read_bytes())
+        guard = "modules/ElutoriumGuardChild.sys.mjs"
+        new.writestr(guard, (UI/"ElutoriumGuardChild.sys.mjs").read_bytes())
         for entry in old.infolist():
-            if entry.filename == veil:
+            if entry.filename in (veil,guard):
                 continue
             name = entry.filename
             data = assets.get(name.split('/')[-1]) if '/content/branding/' in name else None
             if name == 'chrome/browser/content/browser/built_in_addons.json':
                 manifest = json.loads(old.read(entry))
-                unused = {'formautofill@mozilla.org', 'ipp-activator@mozilla.com'}
+                unused = {'newtab@mozilla.org', 'addons-search-detection@mozilla.com', 'formautofill@mozilla.org', 'ipp-activator@mozilla.com'}
                 manifest['builtins'] = [item for item in manifest['builtins']
                                         if item['addon_id'] not in unused]
                 data = json.dumps(manifest).encode()
@@ -49,6 +52,7 @@ def refresh(tree):
                 with old.open(entry) as src, new.open(name,'w') as dest:
                     shutil.copyfileobj(src,dest,262144)
     temp.replace(path)
+    compact.compress_core(tree/'omni.ja', archive)
     for f in (browser/'chrome/icons/default').glob('default*.png'):
         if f.is_symlink():
             f.unlink()

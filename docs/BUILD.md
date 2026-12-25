@@ -4,7 +4,7 @@
 
 Run `bash rebuild-gecko.sh` as a regular user on a Fedora x86_64 Gecko build host with Rustup stable, Clang, LLD, clang-devel, pkg-config, make and the existing Mozilla build dependencies. DNF installs missing apt, dpkg and python3-devel packages. The build normalizes escaped UTF-8 paths from pkg-config and checks GLib headers for both targets before compilation. APT downloads Bookworm packages from deb.debian.org with isolated state under build. dpkg-deb extracts each target without running Debian package scripts. No container or system APT configuration is required. The bundled public archive keyring contains the Debian 12 automatic, security and stable keys from debian-archive-keyring. Source and object files stay in build/. Use a path without spaces and allow space for two complete builds. Set ELUTORIUM_JOBS to control parallelism (default 4). Run again to resume. See build/bookworm.log.
 
-The previous Fedora workaround disables Wasm library isolation by default. Supply an absolute ELUTORIUM_WASI_SYSROOT for builds with isolation. Verify this configuration before distribution.
+The dual build downloads WASI SDK 27.0 for the x86_64 host, verifies SHA-256 and checks C and C++ linking before either target. For an existing compatible WASI sysroot, set ELUTORIUM_WASI_SYSROOT to its absolute path. Both process sandboxing and Wasm library isolation are checked before compilation. A missing toolchain stops configuration.
 
 Both builds must pass version, architecture and symbol checks before SDK activation. Existing snapshots remain on disk. The previous link targets are recorded in previous-x86_64 and previous-aarch64 inside the new snapshot directory. No separate export command is needed. The legacy native and cross scripts have different targets and can overwrite these links if exported again.
 
@@ -20,10 +20,10 @@ The script checks the selected build tools and runs a single DNF install transac
 
 ## DEB, RPM and Flatpak packages
 
-Use rustup with stable Rust 1.89 or newer, Python 3.12+, uv, Bash and the relevant packaging tool (dpkg-deb or rpmbuild). The tested builder used uv 0.13.15. Install llvm-strip to reduce native wheel size. Packaging installs the Rust musl target for each CPU and compiles the launcher with rust-lld. Repackaging applies the startup JavaScript changes. SDK engines built with the 1.0.3 native patches can be reused for 1.1.0. The build downloads CPython and binary wheels for each explicit target. The target interpreter never runs on the build host during cross-packaging.
+Use rustup with stable Rust 1.89 or newer, Python 3.12+, uv, Bash and the relevant packaging tool (dpkg-deb or rpmbuild). The tested builder used uv 0.13.15. Install llvm-strip to reduce native wheel size. Packaging installs the Rust musl target for each CPU and compiles the launcher with rust-lld. Repackaging applies the startup JavaScript changes. Older SDK engines remain compatible but omit the new native parent optimizations. Rebuild both engines before measuring those changes. The build downloads CPython and binary wheels for each explicit target. The target interpreter never runs on the build host during cross-packaging.
 
 ```bash
-cd Elutorium-1.1.0
+cd Elutorium-1.1.5
 # Reuse the exported engines on subsequent package builds
 bash package.sh all check
 bash package.sh all
@@ -38,14 +38,14 @@ The SDK lives in ~/.local/share/elutorium-sdk/gecko/153.9.0/ and respects XDG_DA
 
 Packaging checks SHA-256 and ELF architecture before building. It requires no Firefox source tree. Re-export after changes to compiled code or embedded browser resources. Keep source and build records for maintenance and distribution. The first run needs network access for SearXNG, CPython and wheels. Verify shared library compatibility on target systems.
 
-ZIP builds use the public 3b1rd/Elutorium main branch for packaging/fedora.flatpakrepo. Publish this file before building Flatpak bundles. See [tools/runtime-repo.sh](../tools/runtime-repo.sh) for the URL check. Install the flatpak CLI on the build host. The default builds all three formats. Flatpak uses a temporary repository and stages files under /app. Both architectures target org.fedoraproject.Platform on branch f45. Verify the Fedora-built Gecko library requirements and launch on each target before publication. If the host Flatpak rejects a foreign architecture, run the matching target on a native builder with the exported SDK copied there. Flatpak bundles go to Elutorium-1.1.0/build/FLATPAKS/.
+ZIP builds use the public 3b1rd/Elutorium main branch for packaging/fedora.flatpakrepo. Publish this file before building Flatpak bundles. See [tools/runtime-repo.sh](../tools/runtime-repo.sh) for the URL check. Install the flatpak CLI on the build host. The default builds all three formats. Flatpak uses a temporary repository and stages files under /app. Both architectures target org.fedoraproject.Platform on branch f45. Verify the Fedora-built Gecko library requirements and launch on each target before publication. If the host Flatpak rejects a foreign architecture, run the matching target on a native builder with the exported SDK copied there. Flatpak bundles go to Elutorium-1.1.5/build/FLATPAKS/.
 
-Outputs go to `Elutorium-1.1.0/build/DEBS/` and `Elutorium-1.1.0/build/RPMS/<arch>/`. Run targets sequentially in one checkout. [offline.py](../tools/offline.py) assembles the standalone interpreter and [locked libraries](../packaging/search.lock), checks the ELF architecture of the executable and native modules, and excludes pip and ensurepip. [vendor.py](../tools/vendor.py) verifies the upstream SearXNG runtime tree at revision `83df62b08fba75f8bc54de31e44a105291cbd125`. [stage.sh](../tools/stage.sh) installs the same payload for DEB and RPM under `/usr/lib/elutorium`. The interpreter and libraries are private to the application. Updating them requires rebuilding the package.
+Outputs go to `Elutorium-1.1.5/build/DEBS/` and `Elutorium-1.1.5/build/RPMS/<arch>/`. Run targets sequentially in one checkout. [offline.py](../tools/offline.py) assembles the standalone interpreter and [locked libraries](../packaging/search.lock), checks the ELF architecture of the executable and native modules, and excludes pip and ensurepip. [vendor.py](../tools/vendor.py) verifies the upstream SearXNG runtime tree at revision `83df62b08fba75f8bc54de31e44a105291cbd125`. [stage.sh](../tools/stage.sh) installs the same payload for DEB and RPM under `/usr/lib/elutorium`. The interpreter and libraries are private to the application. Updating them requires rebuilding the package.
 
 For a short offline check on a matching CPU, unpack the DEB and run the regular processors with offline responses. This checks Python imports and a local result without launching Gecko. Network namespaces must be enabled.
 
 ```bash
-dpkg-deb -x elutorium_1.1.0-1_$(dpkg --print-architecture).deb unpacked
+dpkg-deb -x elutorium_1.1.5-1_$(dpkg --print-architecture).deb unpacked
 unshare -Urn env PATH=/nonexistent unpacked/usr/lib/elutorium/runtime/bin/python3.12 -ISB tests/offline_search.py unpacked/usr/lib/elutorium
 ```
 

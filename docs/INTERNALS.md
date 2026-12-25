@@ -2,9 +2,13 @@
 
 ## Search
 
-The Rust launcher locks the profile and serves pages on loopback. Plain web addresses redirect directly. Normal browsing starts without Python. Typing in the address bar or on the home page can trigger a warmup with no query. An unused warm worker times out after eight seconds. After a search, the normal worker stays available for 20 seconds. Local processes can reach the home server.
+The Rust launcher locks the profile and serves pages on loopback. Plain web addresses redirect directly. Normal browsing starts without Python. Typing in the address bar or on the home page can trigger a warmup with no query. An unused warm worker times out after eight seconds. The first normal response starts a 12-second idle timeout. Another normal response within 30 seconds of the previous one sets a 20-second timeout. The worker prefers /dev/shm for scratch files. Local processes can reach the home server.
 
 A bounded queue serializes queries. Private windows share a dedicated search worker that stops after 10 idle seconds or when the last Veil window closes. Switching between normal and private queries replaces the worker immediately. Private temporary files live in `/dev/shm`. A socket pair carries length-prefixed UTF-8 data. The worker calls the SearXNG core directly and escapes results from DuckDuckGo and Google CSE. It runs with the user's permissions. See [Veil](CONTROLS.md#veil).
+
+## Hibernate
+
+The native automatic unloader is disabled to prevent a second discard path from bypassing the form and download checks. On Linux the Gecko watcher falls back to a memory-pressure notification. The reel handles low-memory and low-memory-ongoing, ignoring heap-minimize. Before a discard, a child actor checks each frame and returns only a boolean. Any frame change or query failure cancels the discard. Gecko flushes session state and retains the final veto.
 
 ## Storage and memory
 
@@ -73,3 +77,25 @@ The parent nursery can grow to 16 MiB under the standard settings, down from a 6
 The worker defers the DuckDuckGo bang dictionary until needed and avoids loading CLI and code-highlighting modules for web searches.
 
 Run `python3 -B tests/parent.py build/firefox-153.9.0` to check the source edits. See [measurements and limitations](../bench/idle-103.md).
+
+## Parent memory experiment for 1.1.5
+
+The window skips Firefox's hidden address placeholder, profile picker setup and new-tab preloading. The application skips the idle Firefox search engine check. Elutorium uses its own address field and search service. Repackaging applies these JavaScript edits to the staged copy.
+
+Rebuild both SDK engines to include the following native changes.
+
+- The parent uses a 135% growth factor for low-frequency JS collections when the upstream default is 150%. User overrides take priority. Additional collections can cost CPU time.
+- When the content page cache optimization is off, the parent can request allocator cleanup after a full GC or cycle collection. The additional path is limited to one request every 30 seconds. It uses existing collection callbacks without a periodic timer.
+- On warm starts the parent defers decoding stencils smaller than 50 KiB beyond the first 8 MiB of ordered cache data. The original decode path remains available on demand. This can shift work to first use. The child cache is unchanged.
+
+[Short comparison](../bench/parent-115.md)
+
+## Compact Gecko preview 2
+
+Packaging compresses the two staged omni.ja archives with DEFLATE. The SDK stays untouched. The built-in Firefox New Tab and search detection extensions are omitted from the registration list. The Elutorium home page, tab reel and search service remain independent of those components.
+
+Firefox WebCompat and Picture-in-Picture keep their original code and extension process. The background scripts can wake on primed events or on the first HTTP(S) document outside the local home and search service. Initial navigation does not wait for them. A site may need a reload for its first compatibility intervention. User extensions, including uBlock Origin, retain normal startup. They may keep a WebExtensions process running from launch.
+
+ContentParent no longer launches a decoder on every new content process. Gecko still asks the RDD process manager for a sandboxed bridge when a client needs it. Codec probes can trigger early launch. The first playback may start later. The patch does not change decoder placement or isolate fewer sites.
+
+Run the additional checks with `python3 -B tests/compact.py build/firefox-153.9.0`. Optionally append the staged engine directory as the second argument. Rebuild both SDK engines for native edits. Repackaging alone applies the JavaScript and archive changes.
