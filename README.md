@@ -67,25 +67,29 @@ Download the matching package from [Releases](https://github.com/3b1rd/Elutorium
 **Fedora**
 
 ```bash
-sudo dnf install ./elutorium-1.1.5-1.$(uname -m).rpm
+sudo dnf install ./elutorium-1.1.6-1.$(uname -m).rpm
 ```
 
 **Debian / Ubuntu**
 
 ```bash
-sudo apt install ./elutorium_1.1.5-1_$(dpkg --print-architecture).deb
+sudo apt install ./elutorium_1.1.6-1_$(dpkg --print-architecture).deb
 ```
 
 **Flatpak**
 
 ```bash
-flatpak install --user ./elutorium-1.1.5.$(uname -m).flatpak
+flatpak install --user ./elutorium-1.1.6.$(uname -m).flatpak
 ```
 
 If Fedora Platform f45 is missing, download `install-flatpak.sh` next to the bundle and run `bash install-flatpak.sh`.
 
 > [!NOTE]
-> Packages are unsigned. Install updates manually. Private browsing keeps visits out of local history. Downloads and bookmarks can remain, and sites can still see your IP address.
+Right-click **Home** to check GitHub for a release and optionally enable daily startup checks. Veil skips these requests. Updates are installed manually. For releases with a signed checksum file, [verify it before installation](docs/BUILD.md#release-signatures).
+
+The address bar and home page use HTTPS by default. Include `http://` for plain HTTP services. Prefix a query with `? ` to explicitly search for address-like text. Click the connection label to open site permissions. **TLS!** means Gecko has not confirmed a clean HTTPS connection.
+
+> Private browsing keeps visits out of local history. Downloads and bookmarks can remain, and sites can still see your IP address.
 
 [Keyboard shortcuts and privacy](docs/CONTROLS.md) · [Build guide](docs/BUILD.md) · [Internals](docs/INTERNALS.md) · [Earlier measurements](bench/README.md)
 

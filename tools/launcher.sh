@@ -9,9 +9,9 @@ if ! rustup run stable rustc --version 2>/dev/null | awk -F'[ .]' 'NR==1 { ok=($
     rustup toolchain install stable --profile minimal
 fi
 rustup target add --toolchain stable "$target"
-rustup run stable rustc --edition=2021 --target "$target" -C linker=rust-lld \
-    -C target-feature=+crt-static -C opt-level=s -C panic=abort -C strip=symbols \
-    launcher.rs -o "build/launcher-$arch"
+RUSTFLAGS="-C linker=rust-lld -C target-feature=+crt-static" \
+    rustup run stable cargo build --locked --release --target "$target" --target-dir build/cargo
+install -m755 "build/cargo/$target/release/elutorium" "build/launcher-$arch"
 python3 -B - "$arch" <<'PY'
 import sys
 from pathlib import Path

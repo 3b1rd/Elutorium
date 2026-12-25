@@ -2,7 +2,7 @@
 
 ## Search
 
-The Rust launcher locks the profile and serves pages on loopback. Plain web addresses redirect directly. Normal browsing starts without Python. Typing in the address bar or on the home page can trigger a warmup with no query. An unused warm worker times out after eight seconds. The first normal response starts a 12-second idle timeout. Another normal response within 30 seconds of the previous one sets a 20-second timeout. The worker prefers /dev/shm for scratch files. Local processes can reach the home server.
+The Rust launcher locks the profile and serves pages on loopback. Plain web addresses redirect directly. Normal browsing starts without Python. Address bar focus and typing in a normal window can warm the worker without sending text. Warmup requests are spaced at least five seconds apart per window and retain the worker for at least eight seconds. Veil skips warmup. The first normal response starts a 12-second idle timeout. Another normal response within 30 seconds of the previous one sets a 20-second timeout. The worker prefers /dev/shm for scratch files. Local processes can reach the home server.
 
 A bounded queue serializes queries. Private windows share a dedicated search worker that stops after 10 idle seconds or when the last Veil window closes. Switching between normal and private queries replaces the worker immediately. Private temporary files live in `/dev/shm`. A socket pair carries length-prefixed UTF-8 data. The worker calls the SearXNG core directly and escapes results from DuckDuckGo and Google CSE. It runs with the user's permissions. See [Veil](CONTROLS.md#veil).
 
@@ -47,7 +47,7 @@ Run the launcher routing checks without a browser download.
 
 ```bash
 mkdir -p build
-rustc --edition=2021 --test launcher.rs -o build/routes && build/routes
+cargo test --locked
 ```
 
 For manual UI checks, open two pages, browse without activating the other page, unload the background tab, then select it. Check the URL, history and back button after restoration. Repeat on a narrow display. The optional [benchmark tools](../bench/) are separate from builds and normal startup.
@@ -99,3 +99,7 @@ Firefox WebCompat and Picture-in-Picture keep their original code and extension 
 ContentParent no longer launches a decoder on every new content process. Gecko still asks the RDD process manager for a sandboxed bridge when a client needs it. Codec probes can trigger early launch. The first playback may start later. The patch does not change decoder placement or isolate fewer sites.
 
 Run the additional checks with `python3 -B tests/compact.py build/firefox-153.9.0`. Optionally append the staged engine directory as the second argument. Rebuild both SDK engines for native edits. Repackaging alone applies the JavaScript and archive changes.
+
+### Search timing
+
+Launch with `ELUTORIUM_SEARCH_TIMING=1 elutorium` to print normal-window timing to stderr. Startup measures process creation through readiness. Worker query includes provider waits and IPC. Search total measures submission through the worker reply, including queueing and any remaining startup. These intervals overlap. No query text is logged by these timers. Veil skips timing logs.

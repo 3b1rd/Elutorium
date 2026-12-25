@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+
+const reel = fs.readFileSync("ui/reel.js","utf8");
+let expire, late, discarded=0;
+const frame = {
+  currentWindowGlobal:{
+    hasActivePeerConnections:()=>false,
+    getActor:()=>({sendQuery:()=>late ? true : new Promise(resolve=>late=resolve)})
+  },
+  getAllBrowsingContextsInSubtree:()=>[frame]
+};
+const env = {
+  candidate:{linkedBrowser:{browsingContext:frame}},parking:false,closed:false,
+  sleep:{},veil:false,available:()=>true,show(){},
+  setTimeout(fn,ms){assert.equal(ms,3000);expire=fn;}, clearTimeout(){},
+  ChromeUtils:{importESModule:()=>({
+    Downloads:{getSummary:()=>({allHaveStopped:true})},registerGuard(){}
+  })},
+  gBrowser:{prepareDiscardBrowser(){},discardBrowser(){discarded++;}}
+};
+vm.runInNewContext(reel.slice(reel.indexOf("  async function park"),reel.indexOf("  function schedule")),env);
+const first = env.park();
+await new Promise(setImmediate);
+expire();
+await first;
+assert.equal(env.parking,false);
+late(true);
+await env.park();
+assert.equal(discarded,1);
+
+const ids=[];
+globalThis.ChromeUtils={importESModule:()=>({setTimeout:queueMicrotask})};
+globalThis.fetch=async (_,options)=>{
+  ids.push(options.headers["X-Elutorium-End"]);
+  if (ids.length===1) throw Error("busy");
+  return {status:ids.length===2 ? 503 : 204};
+};
+const veil=await import("../ui/ElutoriumVeil.sys.mjs");
+veil.enterVeil();
+veil.enterVeil();
+veil.leaveVeil("/");
+assert.equal(ids.length,0);
+veil.leaveVeil("/");
+veil.enterVeil();
+await new Promise(setImmediate);
+assert.deepEqual(ids,["1","1","1"]);
+
+const nav=fs.readFileSync("ui/navigation.js","utf8");
+let open;
+const attrs=new Set();
+const menu={
+  insertBefore(){}, addEventListener(_,fn){open=fn;},
+  toggleAttribute(key,on){if(on) attrs.add(key); else attrs.delete(key);}
+};
+const ctx={veil:false,document:{
+  getElementById:id=>id==="contentAreaContextMenu" ? menu : null,
+  createXULElement:()=>({setAttribute(){},addEventListener(){}})
+}};
+vm.runInNewContext(nav.slice(nav.indexOf("  const menu ="),nav.indexOf("  let lastSpec")),ctx);
+for (const [target,expected] of [
+  [{onLink:true},["el-link"]], [{onImage:true},["el-image"]],
+  [{isTextSelected:true,selectedText:"hello"},["el-copy"]],
+  [{onPassword:true,onTextInput:true,isTextSelected:true},["el-edit"]], [{},[]]
+]) {
+  ctx.gContextMenu=target;
+  open({target:menu});
+  assert.deepEqual([...attrs],expected);
+}
+
+for (const source of [nav,reel]) {
+  assert.doesNotMatch(source,/\.title\s*=|setAttribute\(\s*["'](?:title|tooltip|tooltiptext)["']/);
+}
+const identity={
+  setAttribute(name,value){this[name]=value;},
+  getAttribute(name){return this[name];},
+  toggleAttribute(){}
+};
+const site={identity,Ci:{nsIWebProgressListener:{STATE_IS_SECURE:1,STATE_IS_BROKEN:2,
+  STATE_LOADED_MIXED_ACTIVE_CONTENT:4,STATE_LOADED_MIXED_DISPLAY_CONTENT:8,
+  STATE_CERT_USER_OVERRIDDEN:16}}};
+vm.runInNewContext(nav.slice(nav.indexOf("  function siteInfo"),nav.indexOf("  const input = make")),site);
+for (const [scheme,state,label] of [["https",1,"HTTPS"],["http",1,"HTTP"],["https",0,"TLS!"],
+  ["https",3,"TLS!"],["https",5,"TLS!"],["https",17,"TLS!"]]) {
+  site.siteInfo({currentURI:{scheme,asciiHostPort:"example.org:8080"},securityUI:{state}});
+  assert.equal(identity.textContent,label);
+  assert.ok(identity["aria-label"].includes(scheme+"://example.org:8080"));
+}
+
+const selected = vm.runInNewContext("selection",ctx);
+ctx.gContextMenu={isTextSelected:true,selectedText:"  Hello\n  世界   "};
+assert.equal(selected(),"Hello 世界");
+ctx.gContextMenu.selectedText="🌍".repeat(50000);
+assert.equal(selected(),"🌍".repeat(1000));
+ctx.gContextMenu.onPassword=true;
+assert.equal(selected(),"");
+
+const hooks={}, requests=[];
+let now=0;
+const rootURL="http://127.0.0.1:8000/";
+const browser={};
+const events={addEventListener:(name,fn)=>hooks[name]=fn};
+vm.runInNewContext(nav.slice(nav.indexOf("    let warmAt"),nav.indexOf('  }\n  document.getElementById("navigator-toolbox").append(bar)')),{
+  input:events,window:{...events,fetch:async (url,options)=>requests.push([url,options])},
+  performance:{now:()=>now},rootURL,home:rootURL,document:{activeElement:browser},
+  gBrowser:{selectedBrowser:browser,currentURI:{spec:rootURL}}
+});
+assert.equal(requests.length,0);
+hooks.focus();
+hooks.input();
+assert.equal(requests.length,1);
+now=5100;
+hooks.keydown({isTrusted:true,key:"é"});
+assert.equal(requests.length,2);
+for (const [url,opts] of requests) {
+  assert.equal(url,rootURL+"warm");
+  assert.equal(opts.headers["X-Elutorium-Warm"],"1");
+  assert.equal(opts.body,undefined);
+}

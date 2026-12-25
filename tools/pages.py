@@ -9,7 +9,7 @@ import sys
 ui = Path(sys.argv[1])
 source = (ui/'page.html').read_text()
 # Results use the toolbar. Omit the redundant hidden search form.
-results = source[:source.index('<form ')] + source[source.index('</form>')+7:]
+results = source[:source.index('<form ')] + source[source.index('$content'):]
 for home in (True, False):
     page = Template(source if home else results)
     mode = 'home' if home else 'results'
@@ -22,7 +22,7 @@ for home in (True, False):
         title='Veil' if home else '@QUERY@', css=(ui/'theme.css').read_text()+(ui/'veil.css').read_text(),
         mode=mode, heading='<header>'+(ui/'veil.svg').read_text()+'<h1>Veil</h1></header>' if home else '',
         focus='autofocus' if home else '', value='' if home else '@QUERY@',
-        content='<aside>Look for P on the tab dial to confirm private browsing.</aside>' if home else '@BODY@')
+        content='' if home else '@BODY@')
     (ui/('veil-'+mode+'.html')).write_text(private.replace('action="/"','action="/veil/"'))
 prefs = json.loads((ui/'prefs.json').read_text())
 (ui/'defaults.js').write_text(''.join(f'user_pref("{k}", {json.dumps(v)});\n' for k,v in prefs.items()))

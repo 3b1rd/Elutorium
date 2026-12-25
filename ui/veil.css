@@ -8,5 +8,4 @@ form {border-radius:28px 12px 28px 12px}
 form:focus-within {background:#19362e}
 button {border-radius:50% 50% 50% 20%}
 button:hover {background:#c9ffe7}
-aside {text-align:center;font-size:13px;color:var(--muted);margin:18px auto 0;max-width:34em}
-@media (max-height:300px) {header {margin-bottom:10px} aside {margin-top:10px} .home {padding-block:10px}}
+@media (max-height:300px) {header {margin-bottom:10px} .home {padding-block:10px}}

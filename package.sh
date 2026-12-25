@@ -6,6 +6,14 @@ case $format in all|both|deb|rpm|flatpak|check) ;; *) echo "Use all, both, deb, 
 case ${1:-all} in all|amd64|arm64|x86_64|aarch64) ;; *) echo "Use amd64, arm64 or all" >&2; exit 2;; esac
 source "$kit/tools/build-deps.sh"
 ensure_build_tools "$format"
+if [[ $format != check && -n ${ELUTORIUM_SIGN_KEY:-} ]]; then
+    [[ $ELUTORIUM_SIGN_KEY =~ ^[[:xdigit:]]{40}$ ]] || {
+        echo "Set ELUTORIUM_SIGN_KEY to the full 40-digit primary fingerprint." >&2
+        exit 1
+    }
+    gpg --batch --list-secret-keys "$ELUTORIUM_SIGN_KEY" >/dev/null
+    if [[ -t 0 ]]; then export GPG_TTY="$(tty)"; fi
+fi
 source "$kit/tools/sdk.sh"
 for arch in "${targets[@]}"; do
     [[ -d $store/$arch ]] || { echo "Missing $store/$arch. Run export-gecko.sh $arch first." >&2; exit 1; }
@@ -54,5 +62,51 @@ for file in "${outputs[@]}"; do
     (cd "$(dirname "$file")" && sha256sum "${file##*/}") >> "$tmp"
     echo "$PWD/$file"
 done
+if [[ -e "$manifest.asc" ]]; then mv -f "$manifest.asc" "$manifest.asc.previous"; fi
 mv -f "$tmp" "$manifest"
 echo "$PWD/$manifest"
+if [[ -n ${ELUTORIUM_SIGN_KEY:-} ]]; then
+    gpg --batch --yes --armor --detach-sign --local-user "$ELUTORIUM_SIGN_KEY" \
+        --output "$manifest.asc" "$manifest"
+    gpg --verify "$manifest.asc" "$manifest"
+fi
+
+# Publish only complete builds. Stage a fresh set so signatures cannot go stale.
+if (( ${#outputs[@]} == 6 )); then
+    stage=$(mktemp -d .release.XXXXXXXX)
+    trap 'rm -rf -- "$stage"' EXIT
+    for file in "${outputs[@]}"; do
+        cp --reflink=auto -- "$file" "$stage/"
+    done
+    cp "$manifest" "$stage/"
+    (cd "$stage" && sha256sum --quiet --check SHA256SUMS)
+    if [[ -n ${ELUTORIUM_SIGN_KEY:-} ]]; then
+        cp "$manifest.asc" "$stage/"
+        key="$stage/Elutorium-release-key.asc"
+        gpg --batch --armor --export "$ELUTORIUM_SIGN_KEY" > "$key"
+        [[ -s $key ]] || { echo "Public key export failed." >&2; exit 1; }
+        # Verify using only the exported certificate, never the default keyring.
+        gpg --batch --dearmor --output "$stage/check.gpg" "$key"
+        gpg --batch --no-default-keyring --keyring "$PWD/$stage/check.gpg" \
+            --no-auto-key-retrieve --trust-model always --verify "$stage/$manifest.asc" "$stage/$manifest"
+        rm -- "$stage/check.gpg"
+    else
+        echo "Unsigned build. Set ELUTORIUM_SIGN_KEY for a signed release." >&2
+    fi
+    if [[ -e release || -L release ]]; then
+        [[ -d release && ! -L release ]] || { echo "Unexpected build/release path." >&2; exit 1; }
+        previous=$(mktemp -d .old-release.XXXXXXXX)
+        mv -T release "$previous/files"
+        if ! mv -T "$stage" release; then
+            mv -T "$previous/files" release
+            exit 1
+        fi
+        # Keep unrelated files intact if someone added them to the output folder.
+        (cd "$previous/files" && rm -f -- "${outputs[@]##*/}" SHA256SUMS SHA256SUMS.asc Elutorium-release-key.asc)
+        rmdir "$previous/files" "$previous" 2>/dev/null || echo "Extra files retained in $PWD/$previous/files"
+    else
+        mv -T "$stage" release
+    fi
+    trap - EXIT
+    echo "Release assets: $PWD/release"
+fi

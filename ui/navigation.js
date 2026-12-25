@@ -50,7 +50,57 @@ window.addEventListener("load", () => {
   };
   const back = button("back","Back (Alt+←)","M20 12H4m7-7-7 7 7 7",()=>gBrowser.goBack());
   const forward = button("forward","Forward (Alt+→)","M4 12h16m-7-7 7 7-7 7",()=>gBrowser.goForward());
-  button("home","Home (Alt+Home)","M3 10 12 3l9 7v10h-6v-7H9v7H3Z",()=>openTrustedLinkIn(home,"current"));
+  const homeButton = button("home","Home (Alt+Home)","M3 10 12 3l9 7v10h-6v-7H9v7H3Z",()=>openTrustedLinkIn(home,"current"));
+  if (!veil) {
+    const current = "1.1.6";
+    const pref = "elutorium.updates.";
+    homeButton.setAttribute("aria-description","Right-click to check for updates");
+    async function checkUpdates(manual) {
+      const now = Math.floor(Date.now()/1000);
+      if (!manual && (!Services.prefs.getBoolPref(pref+"enabled",false) ||
+          now-Services.prefs.getIntPref(pref+"checked",0)<86400)) return;
+      Services.prefs.setIntPref(pref+"checked",now);
+      try {
+        const response = await window.fetch("https://api.github.com/repos/3b1rd/Elutorium/releases/latest",
+          {credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(8000)});
+        if (!response.ok) throw Error();
+        const {tag_name:tag} = await response.json();
+        if (!/^v?\d+\.\d+\.\d+$/.test(tag)) throw Error();
+        if (Services.vc.compare(tag.replace(/^v/,""),current)>0) {
+          if (window.confirm("Elutorium "+tag+" is available. Open the release page?"))
+            openTrustedLinkIn("https://github.com/3b1rd/Elutorium/releases/latest","tab");
+        } else if (manual) window.alert("Elutorium "+current+" is up to date.");
+      } catch {
+        if (manual) window.alert("Could not check for updates.");
+      }
+    }
+    homeButton.addEventListener("contextmenu",event=>{
+      event.preventDefault();
+      const prompt = Services.prompt;
+      const daily = {value:Services.prefs.getBoolPref(pref+"enabled",false)};
+      if (!prompt.confirmCheck(window,"Elutorium "+current,"Check GitHub for updates now?",
+          "Check daily when starting a normal window",daily)) return;
+      Services.prefs.setBoolPref(pref+"enabled",daily.value);
+      checkUpdates(true);
+    });
+    checkUpdates(false);
+  }
+  const identity = button("identity","Site permissions","",()=>BrowserCommands.pageInfo(null,"permTab"));
+  function siteInfo(browser) {
+    const uri = browser.currentURI;
+    const flags = Ci.nsIWebProgressListener;
+    const state = browser.securityUI?.state || 0;
+    const secure = uri.scheme==="https" && (state & flags.STATE_IS_SECURE) &&
+      !(state & (flags.STATE_IS_BROKEN | flags.STATE_LOADED_MIXED_ACTIVE_CONTENT |
+        flags.STATE_LOADED_MIXED_DISPLAY_CONTENT | flags.STATE_CERT_USER_OVERRIDDEN));
+    const label = secure ? "HTTPS" : uri.scheme==="http" ? "HTTP" : uri.scheme==="https" ? "TLS!" : "Info";
+    const origin = ["http","https"].includes(uri.scheme) ? uri.scheme+"://"+uri.asciiHostPort : uri.scheme+":";
+    const title = label+" · "+origin+" · Site permissions";
+    if (identity.getAttribute("aria-label")===title) return;
+    identity.textContent = label;
+    identity.setAttribute("aria-label",title);
+    identity.toggleAttribute("data-warning",label==="HTTP" || label==="TLS!");
+  }
   const input = make("input");
   input.id="el-address";
   input.placeholder="Search or enter address";
@@ -61,8 +111,7 @@ window.addEventListener("load", () => {
   bar.append(input);
   const reload = button("reload","Reload (Ctrl+R)","M20 10a8 8 0 1 0-1 7M20 4v6h-6",()=>BrowserCommands.reload());
   if (veil) {
-    const end = button("end-veil","Close private window",exitVeilPath,event=>BrowserCommands.tryToCloseWindow(event));
-    end.setAttribute("title","Close private window");
+    button("end-veil","Close private window",exitVeilPath,event=>BrowserCommands.tryToCloseWindow(event));
   } else {
     // The profile's extension state is authoritative, including after updates.
     const uboID = "uBlock0@raymondhill.net";
@@ -125,11 +174,12 @@ window.addEventListener("load", () => {
     // No query, URL or typed character leaves the browser during warmup.
     let warmAt = -Infinity;
     function warm() {
-      if (performance.now()-warmAt < 8000) return;
+      if (performance.now()-warmAt < 5000) return;
       warmAt = performance.now();
       window.fetch(rootURL+"warm",{headers:{"X-Elutorium-Warm":"1"},
         credentials:"omit",cache:"no-store",redirect:"error"}).catch(()=>{});
     }
+    input.addEventListener("focus",warm);
     input.addEventListener("input",warm);
     window.addEventListener("keydown",event=>{
       if (event.isTrusted && !event.ctrlKey && !event.altKey && !event.metaKey &&
@@ -146,15 +196,38 @@ window.addEventListener("load", () => {
     item.setAttribute("label", veil ? "Search in Veil" : "Search in Elutorium");
     item.hidden = true;
     menu.insertBefore(item,document.getElementById("context-searchselect"));
-    const selection = ()=>gContextMenu?.isTextSelected && !gContextMenu.onPassword ?
-      Array.from(gContextMenu.selectedText.trim().replace(/\s+/gu," ")).slice(0,1000).join("") : "";
+    function selection() {
+      if (!gContextMenu?.isTextSelected || gContextMenu.onPassword) return "";
+      // Bound work even when the whole document is selected.
+      let text = "", space = false, size = 0;
+      for (const ch of gContextMenu.selectedText) {
+        if (/\s/u.test(ch)) { space = size > 0; continue; }
+        if (space) {
+          if (size+2 > 1000) break;
+          text += " ";
+          size++;
+          space = false;
+        }
+        text += ch;
+        if (++size === 1000) break;
+      }
+      return text;
+    }
     menu.addEventListener("popupshowing",e=>{
       if (e.target!==menu) return;
       for (const id of ["context-searchselect","context-searchselect-private"]) {
         const original = document.getElementById(id);
         if (original) original.hidden = true;
       }
-      item.hidden = !selection();
+      const ctx = gContextMenu;
+      // Only suppress commands. Gecko owns availability and disabled states.
+      menu.toggleAttribute("el-edit",!!(ctx?.onEditable || ctx?.onTextInput));
+      menu.toggleAttribute("el-copy",!!ctx?.isTextSelected && !ctx.onPassword);
+      menu.toggleAttribute("el-link",!!(ctx?.onLink || ctx?.onPlainTextLink));
+      menu.toggleAttribute("el-image",!!(ctx?.onImage || ctx?.onCanvas));
+      menu.toggleAttribute("el-video",!!ctx?.onVideo);
+      menu.toggleAttribute("el-audio",!!ctx?.onAudio);
+      item.hidden = !ctx?.isTextSelected || ctx.onPassword || !/\S/u.test(ctx.selectedText);
     });
     item.addEventListener("command",()=>{
       const text = selection();
@@ -164,6 +237,7 @@ window.addEventListener("load", () => {
   let lastSpec, displayText;
   function refresh() {
     const browser = gBrowser.selectedBrowser;
+    siteInfo(browser);
     const spec = gBrowser.currentURI.spec;
     if (back.disabled === browser.canGoBack) back.disabled = !browser.canGoBack;
     if (forward.disabled === browser.canGoForward) forward.disabled = !browser.canGoForward;
@@ -238,7 +312,7 @@ window.addEventListener("load", () => {
   window.addEventListener("pointerdown",cancelTrim,true);
   window.addEventListener("unload",cancelTrim,{once:true});
   scheduleTrim();
-  const listener = {onLocationChange(){ refresh(); scheduleTrim(); },onStateChange(browser,request,flags) {
+  const listener = {onSecurityChange:refresh,onLocationChange(){ refresh(); scheduleTrim(); },onStateChange(browser,request,flags) {
     if(flags & Ci.nsIWebProgressListener.STATE_STOP) refresh();
   }};
   gBrowser.addProgressListener(listener);

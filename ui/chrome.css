@@ -114,3 +114,29 @@
   #el-nav[data-reel] button:not(#el-pick) {height:32px}
   #el-nav svg {width:18px;height:18px}
 }
+
+#el-nav #el-identity {font:700 10px system-ui;flex-basis:40px;color:#99edcf}
+#el-nav #el-identity[data-warning] {color:#ffbf84}
+@media (max-width:390px) {
+  #el-nav:not([data-reel]) #el-reload {display:none}
+}
+#contentAreaContextMenu:not([el-edit]) :is(#context-undo,#context-redo,#context-cut,
+  #context-paste,#context-delete),
+#contentAreaContextMenu:not([el-copy]) #context-copy,
+#contentAreaContextMenu:not([el-link]) :is(#context-copylink,#context-copyemail,
+  #context-copyphone),
+#contentAreaContextMenu:not([el-image]) :is(#context-copyimage,#context-copyimage-contents),
+#contentAreaContextMenu:not([el-video]) #context-copyvideourl,
+#contentAreaContextMenu:not([el-audio]) #context-copyaudiourl {display:none!important}
+/* Keep one copy action per target in the compact menu. */
+#contentAreaContextMenu :is(#context-copy-link-to-highlight,#context-copy-clean-link-to-highlight,
+  #context-paste-no-formatting,#context-stripOnShareLink) {display:none!important}
+
+/* Match private chrome surfaces to the Veil address field. */
+:root[privatebrowsingmode] {
+  --toolbar-bgcolor:#0d211f!important;
+  --tabpanel-background-color:#101e1c!important;
+  --lwt-accent-color:#0d211f!important
+}
+#el-nav[data-veil] #el-address::placeholder {color:#bad2ca}
+#el-nav[data-veil] #el-address::selection {background:#285b4c;color:#e3fff4}

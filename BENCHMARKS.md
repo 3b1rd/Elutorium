@@ -1,4 +1,21 @@
-# How much memory does Elutorium use?
+# Elutorium benchmarks
+
+## 1.1.6 · First search with Warm
+
+With one second between focus and submission, Warm moved most of the worker startup into that interval. Median wait after submission dropped by **595 ms**. The trade-off is **37.2 MiB** of worker memory before a query, even if you never submit one.
+
+| Three trials each | Query to HTML, median (range) | Worker PSS before | Worker PSS after |
+| --- | ---: | ---: | ---: |
+| Start on submit | 609.17 ms (533–733) | 0 MiB | 39.75 MiB |
+| Warm 1 s earlier | 14.52 ms (10–21) | 37.19 MiB | 39.58 MiB |
+
+[All six samples](bench/warm-116.csv)
+
+**Method.** Linux x86_64, Rust 1.92.0, optimized standalone harness using the search loop and worker code from launcher.rs with child PID tracking. Each trial started with no worker. The harness queued either a normal query immediately or a Warm job followed by the same query after a one-second sleep. The lead time is excluded from query latency. Each run used the existing 1.1.5 Python 3.12 and SearXNG runtime with the unchanged worker script and the local provider fixture from auto-bench.py. The harness checked for 15 results for “Linux” and sampled worker PSS from /proc immediately before submission and after the reply.
+
+**Scope.** This measures the Rust queue through receipt of HTML fragments. It excludes Gecko, HTTP, rendering and external provider latency. A query submitted sooner can still wait for startup. These figures do not measure total browser memory or live search speed. The Firefox comparison below is from 1.1.5.
+
+## 1.1.5 · Browser memory
 
 With **five pages loaded and uBlock Origin enabled**, Elutorium used **537.6 MiB** and Firefox used **938.0 MiB** in one Linux x86_64 run. That’s **400.4 MiB less (42.7%)** before either browser unloaded a tab.
 

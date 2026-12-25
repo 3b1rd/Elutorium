@@ -1,0 +1,17 @@
+[package]
+name = "elutorium-launcher"
+version = "1.1.6"
+edition = "2021"
+
+[[bin]]
+name = "elutorium"
+path = "launcher.rs"
+
+[dependencies]
+url = "2.5"
+
+[profile.release]
+opt-level = "s"
+panic = "abort"
+strip = true
+lto = true

@@ -24,7 +24,6 @@ function installReel() {
       if (veil) BrowserCommands.tryToCloseWindow(event);
       else openVeil();
     });
-  eclipse.setAttribute("title",eclipse.getAttribute("aria-label"));
   eclipse.disabled = !PrivateBrowsingUtils.enabled;
   const sleep = tool("sleep","Unload background tab","M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z",()=>park());
   const close = tool("close","Close highlighted tab","M6 6l12 12M6 18 18 6",event=>{
@@ -51,21 +50,26 @@ function installReel() {
     if (parking || !available(t)) return;
     parking = true;
     sleep.disabled = true;
+    let timer;
+    const deadline = new Promise((_,reject)=>{
+      timer = setTimeout(()=>reject(new Error("Hibernate timed out")),3000);
+    });
+    const bounded = task => Promise.race([task,deadline]);
     try {
       const browser = t.linkedBrowser;
       const accessed = t.lastAccessed;
       const frame = browser.browsingContext;
       const global = frame.currentWindowGlobal;
       const {Downloads} = ChromeUtils.importESModule("resource://gre/modules/Downloads.sys.mjs");
-      const summary = await Downloads.getSummary(veil ? Downloads.PRIVATE : Downloads.PUBLIC);
+      const summary = await bounded(Downloads.getSummary(veil ? Downloads.PRIVATE : Downloads.PUBLIC));
       if (!summary.allHaveStopped || !available(t)) return;
       const {registerGuard} = ChromeUtils.importESModule("resource:///modules/ElutoriumVeil.sys.mjs");
       registerGuard();
       const frames = () => frame.getAllBrowsingContextsInSubtree().map(c=>c.currentWindowGlobal);
       const before = frames();
       if (!global || !before.includes(global) || global.hasActivePeerConnections()) return;
-      await gBrowser.prepareDiscardBrowser(t);
-      const safe = await Promise.all(before.map(w=>w.getActor("ElutoriumGuard").sendQuery("CanSleep")));
+      await bounded(gBrowser.prepareDiscardBrowser(t));
+      const safe = await bounded(Promise.all(before.map(w=>w.getActor("ElutoriumGuard").sendQuery("CanSleep"))));
       if (closed || !safe.every(Boolean) || !summary.allHaveStopped || !available(t) ||
           accessed !== t.lastAccessed || browser !== t.linkedBrowser || frame !== browser.browsingContext ||
           (!automatic && candidate !== t) || global.hasActivePeerConnections()) return;
@@ -76,6 +80,7 @@ function installReel() {
       // Navigation or a disappearing frame must leave the tab awake.
       console.debug("Elutorium skipped hibernation",error);
     } finally {
+      clearTimeout(timer);
       parking = false;
       if (!closed) show();
     }

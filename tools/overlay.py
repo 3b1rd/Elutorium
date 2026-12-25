@@ -66,7 +66,7 @@ def transform(name, data):
         }
         switch (event.target.id) {''',1)
         nav=(UI/'navigation.js').read_text()
-        text+='\n'+nav.replace('// Elutorium reel slot', (UI/'reel.js').read_text())
+        text=text.rstrip()+'\n\n'+nav.replace('// Elutorium reel slot', (UI/'reel.js').read_text())
     elif name==THEME:
         text=text.split('/* Elutorium window.',1)[0].rstrip()+'\n\n'+(UI/'chrome.css').read_text()
     elif name==BRAND:

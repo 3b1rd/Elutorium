@@ -6,6 +6,10 @@ use std::{
     sync::mpsc::{self, SyncSender, RecvTimeoutError}, thread, time::Duration,
 };
 
+fn trace_search() -> bool {
+    env::var("ELUTORIUM_SEARCH_TIMING").as_deref() == Ok("1")
+}
+
 fn normal_idle(previous: &mut Option<std::time::Instant>, now: std::time::Instant) -> Duration {
     let repeated = previous.replace(now).is_some_and(|last| now.duration_since(last) < Duration::from_secs(30));
     Duration::from_secs(if repeated {20} else {12})
@@ -25,6 +29,7 @@ struct Worker { child: Child, socket: UnixStream }
 
 impl Worker {
     fn start(dir: &Path, epoch: u64) -> io::Result<Self> {
+        let start = std::time::Instant::now();
         let (socket, other) = UnixStream::pair()?;
         socket.set_read_timeout(Some(Duration::from_secs(30)))?;
         socket.set_write_timeout(Some(Duration::from_secs(3)))?;
@@ -47,6 +52,9 @@ impl Worker {
         let mut ready = [0];
         worker.socket.read_exact(&mut ready)?;
         if ready != *b"R" { return Err(io::Error::other("Search initialization failed")); }
+        if epoch == 0 && trace_search() {
+            eprintln!("Elutorium worker startup {} ms", start.elapsed().as_millis());
+        }
         Ok(worker)
     }
 
@@ -98,14 +106,22 @@ fn search(dir: PathBuf, rx: mpsc::Receiver<Job>) {
                 if worker.is_none() {
                     epoch = 0;
                     worker = Worker::start(&dir, 0).ok();
-                    expires = std::time::Instant::now() + Duration::from_secs(8);
+                    expires = std::time::Instant::now();
+                }
+                // Keep a typing session warm without shortening a search timeout.
+                if epoch == 0 {
+                    expires = expires.max(std::time::Instant::now() + Duration::from_secs(8));
                 }
             }
             Job::Query {text, epoch:id, reply} => {
                 if id != 0 && id <= CLOSED.load(SeqCst) { continue; }
                 if epoch != id { drop(worker.take()); epoch = id; }
                 if worker.is_none() { worker = Worker::start(&dir, id).ok(); }
+                let started = std::time::Instant::now();
                 let result = worker.as_mut().and_then(|w| w.query(&text).ok());
+                if id == 0 && trace_search() {
+                    eprintln!("Elutorium worker query {} ms", started.elapsed().as_millis());
+                }
                 if let Some(body) = result {
                     expires = std::time::Instant::now() +
                         if id == 0 { normal_idle(&mut previous, std::time::Instant::now()) } else { Duration::from_secs(10) };
@@ -119,7 +135,7 @@ fn search(dir: PathBuf, rx: mpsc::Receiver<Job>) {
 
 fn decode(s: &str) -> Option<String> {
     let mut bytes = s.bytes();
-    let mut result = Vec::new();
+    let mut result = Vec::with_capacity(s.len());
     while let Some(c) = bytes.next() {
         result.push(match c {
             b'+' => b' ',
@@ -131,24 +147,38 @@ fn decode(s: &str) -> Option<String> {
     String::from_utf8(result).ok()
 }
 
-fn address(q: &str) -> Option<String> {
-    if !q.bytes().all(|c| c.is_ascii_graphic()) || q.contains('\\') { return None; }
-    let explicit = q.starts_with("https://") || q.starts_with("http://");
-    let base = if explicit { q.split_once("://")?.1 } else { q };
-    let authority = base.split(['/', '?', '#']).next()?;
-    let host = match authority.rsplit_once(':') {
-        Some((host, port)) if !authority.ends_with(']') => { port.parse::<u16>().ok()?; host }
-        _ => authority,
-    };
-    if host.starts_with('[') && host.ends_with(']') {
-        host[1..host.len()-1].parse::<std::net::Ipv6Addr>().ok()?;
-    } else {
-        if host.is_empty() || !host.bytes().all(|c| c.is_ascii_alphanumeric() || b"-._".contains(&c)) {
-            return None;
-        }
-        if !explicit && host.rsplit_once('.')?.1.len() < 2 { return None; }
+fn looks_like_address(q: &str) -> bool {
+    let first = q.split_whitespace().next().unwrap_or("");
+    // A dotted product name followed by ordinary words is usually a query.
+    // Keep ports, paths, credentials, IPs and query parameters local.
+    if first.len() < q.len() && first.contains('.') && first.chars().any(char::is_alphabetic)
+        && !first.to_ascii_lowercase().ends_with(".local")
+        && !first.to_ascii_lowercase().ends_with(".localhost")
+        && q.chars().all(|c| c.is_alphanumeric() || c.is_whitespace() || ".-_".contains(c))
+    {
+        return false;
     }
-    Some(if explicit { q.to_owned() } else { format!("https://{q}") })
+    first.eq_ignore_ascii_case("localhost") || first.contains(['.', ':', '/', '@', '[', ']', '\\', '。', '．', '｡', '?', '#'])
+        || q.contains("://")
+}
+
+fn address(q: &str) -> Option<String> {
+    if !looks_like_address(q) || q.contains('\\') || q.chars().any(char::is_control) { return None; }
+    let base = match q.split_once("://") {
+        Some((scheme, rest)) if scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http") => rest,
+        Some(_) => return None,
+        None => q,
+    };
+    let authority = base.split(['/', '?', '#']).next()?;
+    if authority.is_empty() || authority.contains('@') || authority.ends_with(':') { return None; }
+    let url = if base == q {
+        url::Url::parse(&format!("https://{q}"))
+    } else {
+        url::Url::parse(q)
+    }.ok()?;
+    let host = url.host_str()?;
+    if host.starts_with('.') || host.contains("..") { return None; }
+    Some(url.into())
 }
 
 fn serve(mut conn: TcpStream, host: &str, ui: &Path, jobs: &SyncSender<Job>) -> io::Result<()> {
@@ -164,8 +194,9 @@ fn serve(mut conn: TcpStream, host: &str, ui: &Path, jobs: &SyncSender<Job>) -> 
     let mut warm = false;
     let mut epoch = 0u64;
     let mut close = 0u64;
+    let mut h = String::new();
     loop {
-        let mut h = String::new();
+        h.clear();
         if reader.read_line(&mut h)? == 0 { return Ok(()); }
         if h == "\r\n" { break; }
         let Some((key,value)) = h.split_once(':') else { return Ok(()); };
@@ -203,25 +234,40 @@ fn serve(mut conn: TcpStream, host: &str, ui: &Path, jobs: &SyncSender<Job>) -> 
     if private && epoch == 0 && !q.is_empty() {
         return write!(conn, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\nOpen a Veil window to search.");
     }
-    let body = if q.is_empty() {
-        fs::read_to_string(ui.join(if private {"veil-home.html"} else {"home.html"}))?
-    } else if let Some(dest) = address(q).filter(|_| !params.split('&').any(|p| p == "search=1")) {
+    let force = params.split('&').any(|p| p == "search=1") || q.starts_with("? ");
+    let q = q.strip_prefix("? ").unwrap_or(q).trim_start();
+    if q.is_empty() {
+        let page = fs::read(ui.join(if private {"veil-home.html"} else {"home.html"}))?;
+        return send_page(conn, &[&page]);
+    } else if let Some(dest) = address(q).filter(|_| !force) {
         return write!(conn, "HTTP/1.1 303 See Other\r\nLocation: {dest}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n");
     } else {
+        if !force && looks_like_address(q) {
+            return write!(conn, "HTTP/1.1 400 Bad Request\r\nCache-Control: no-store\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\n\r\nInvalid address. To search explicitly, prefix your query with ? followed by a space.");
+        }
+        let sent = std::time::Instant::now();
         let (reply, result) = mpsc::sync_channel(1);
         let content = jobs.try_send(Job::Query { text:q.to_owned(), epoch, reply }).ok()
             .and_then(|_| result.recv_timeout(Duration::from_secs(65)).ok())
             .unwrap_or_else(|| "<p>Search unavailable. Try again.</p>".into());
+        if !private && trace_search() {
+            eprintln!("Elutorium search total {} ms", sent.elapsed().as_millis());
+        }
         let safe = q.replace('&',"&amp;").replace('<',"&lt;").replace('>',"&gt;").replace('"',"&quot;");
         let template = fs::read_to_string(ui.join(if private {"veil-results.html"} else {"results.html"}))?;
         let (before,after) = template.split_once("@BODY@").ok_or(io::Error::other("Invalid template"))?;
-        let mut html = before.replace("@QUERY@", &safe);
-        html.reserve(content.len()+after.len());
-        html.push_str(&content);
-        html.push_str(after);
-        html
-    };
-    write!(conn, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nContent-Security-Policy: default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{}",body.len(),body)
+        let prefix = before.replace("@QUERY@", &safe);
+        send_page(conn, &[prefix.as_bytes(),content.as_bytes(),after.as_bytes()])
+    }
+}
+
+// Write the worker response directly instead of duplicating it in the HTML.
+fn send_page(conn: TcpStream, parts: &[&[u8]]) -> io::Result<()> {
+    let length: usize = parts.iter().map(|p| p.len()).sum();
+    let mut conn = io::BufWriter::new(conn);
+    write!(conn, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nContent-Security-Policy: default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",length)?;
+    for part in parts { conn.write_all(part)?; }
+    conn.flush()
 }
 
 fn changed(path: PathBuf, text: &str) -> io::Result<()> {
@@ -310,6 +356,20 @@ fn routes() {
     assert_eq!(decode("a+b%2Bc").as_deref(), Some("a b+c"));
     assert_eq!(decode("%ZZ"), None);
     assert_eq!(address("example.org/x").as_deref(), Some("https://example.org/x"));
+    for (input,host) in [("localhost:8080","localhost:8080"), ("192.168.1.1","192.168.1.1"),
+        ("bücher.de","xn--bcher-kva.de"), ("[::1]:8000","[::1]:8000")] {
+        assert_eq!(address(input), Some(format!("https://{host}/")));
+    }
+    assert!(looks_like_address("localhost:99999/?key=secret"));
+    assert!(address("localhost:99999/?key=secret").is_none());
+    for query in ["café crème", ".NET 8", "node.js tutorial", "node.js leçon 1"] {
+        assert!(!looks_like_address(query));
+        assert!(address(query).is_none());
+    }
+    for local in ["192.168.1.1 admin", "router.local admin", "localhost:8080 test",
+                  "example.org ?token=private", "https://bad host/path", "node.js"] {
+        assert!(looks_like_address(local));
+    }
     for invalid in ["search words","javascript:alert(1)","https://u@x","https://a\r\nx:1"] {
         assert!(address(invalid).is_none());
     }
@@ -322,4 +382,45 @@ fn normal_search_bursts() {
     for (offset, idle) in [(0,12),(8,20),(38,12)] {
         assert_eq!(normal_idle(&mut last,now+Duration::from_secs(offset)),Duration::from_secs(idle));
     }
+}
+
+#[test]
+fn address_requests_bypass_search() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let host = listener.local_addr().unwrap();
+    // A rendezvous channel with no waiting receiver makes a search fall
+    // through to the missing template immediately, without starting Python.
+    let (tx, _rx) = mpsc::sync_channel(0);
+    for (q, expected) in [
+        ("localhost%3A8080", "303 See Other\r\nLocation: https://localhost:8080/"),
+        ("192.168.1.1", "303 See Other\r\nLocation: https://192.168.1.1/"),
+        ("localhost:65536%2F%3Ftoken%3Dprivate", "400 Bad Request"),
+        ("https%3A%2F%2Fuser%40host", "400 Bad Request"),
+        ("javascript:alert(1)", "400 Bad Request"),
+    ] {
+        let mut client = TcpStream::connect(host).unwrap();
+        write!(client, "GET /?q={q} HTTP/1.1\r\nHost: {host}\r\n\r\n").unwrap();
+        serve(listener.accept().unwrap().0, &host.to_string(), Path::new("/nonexistent"), &tx).unwrap();
+        let mut response = String::new();
+        client.read_to_string(&mut response).unwrap();
+        assert!(response.starts_with(&format!("HTTP/1.1 {expected}")), "{response}");
+    }
+}
+
+#[test]
+fn large_page_preserves_length_and_order() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let server = listener.accept().unwrap().0;
+    let sender = thread::spawn(move || {
+        let data = vec![b'x'; 4_194_304];
+        send_page(server, &["é".as_bytes(), &data, b"end"]).unwrap();
+    });
+    let mut wire = String::new();
+    client.read_to_string(&mut wire).unwrap();
+    sender.join().unwrap();
+    let (headers, page) = wire.split_once("\r\n\r\n").unwrap();
+    assert!(headers.lines().any(|h| h == "Content-Length: 4194309"));
+    assert_eq!(page.len(), 4_194_309);
+    assert!(page.strip_prefix('é').unwrap().strip_suffix("end").unwrap().bytes().all(|b| b == b'x'));
 }

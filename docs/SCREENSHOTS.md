@@ -1,4 +1,4 @@
-# Elutorium 1.1.5 in use
+# Elutorium 1.1.6 in use
 
 [Home](#home) · [Search](#search) · [Tab Reel](#tab-reel) · [Veil](#veil)
 
@@ -38,6 +38,6 @@ The exit arrow is also available inside the private reel.
 
 ---
 
-Captured on Linux at 800 × 480. Tab Reel images show just the toolbar.
+Captured on Linux at 960 × 540. Tab Reel images show just the toolbar.
 
 [Controls](CONTROLS.md) · [Back to README](../README.md)
