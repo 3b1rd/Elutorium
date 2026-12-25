@@ -1,34 +1,23 @@
-# Elutorium 0.3–0.4 benchmarks
+# Performance notes
 
-See [Idle writes](idle-report.md) for the later 0.5.0 experiment.
+## 1.1.0
 
-These historical measurements predate the Rust launcher.
+The launcher starts without a Python worker. An unused warmup expires after eight seconds. After a normal search the worker expires after 20 seconds. Private windows share a dedicated search worker that stops after 10 idle seconds or when the last Veil window closes. Switching between normal and private queries replaces the worker immediately. Private temporary files live in `/dev/shm`.
 
-Version 0.4.0 enabled DuckDuckGo and Google CSE and disabled metrics. Version 0.3.0 used the default engines and four threads. Both used a system proxy and an eight-second timeout for this network. Proxy settings are excluded from the package.
+Run `python3 tests/search_lifetime.py /path/to/usr/lib/elutorium` from the source directory to check the process lifecycle on a matching CPU. The test uses the real launcher and SearXNG imports with a stand-in browser and offline responses. It measures process lifetime, not memory savings.
 
-## Method
+### First normal search
 
-The host ran Linux x86_64 on a virtual ext4 disk. Tests used headless Firefox ESR 153.9.0 with Marionette, a 640 × 480 window and SearXNG revision `83df62b08fba75f8bc54de31e44a105291cbd125`. Granian ran directly with one WSGI worker. The measurements exclude Podman, SELinux integration, desktop rendering, ARM hardware and microSD controllers.
+Three alternating Linux x86_64 trials started a fresh worker and parsed two offline provider fixtures with 15 merged results. Median worker CPU time through the first response was 0.90 s before and 0.20 s after enabling packaged bytecode and libyaml. Median elapsed time was 0.91 s and 0.21 s respectively. Gecko, network latency and private session reuse were outside this measurement.
 
-1. Create a fresh profile, open home, wait 12 seconds and sample idle activity for 20 seconds. Downloads and startup fall outside this interval. First-run work may still be active.
-2. Search for Linux, Python and Fedora Linux in sequence. Count rendered article elements and include response time in navigation latency.
-3. Return home and measure 15 seconds. In 0.4.0 stop SearXNG after 60 seconds without a request, measure another 15 seconds and search for Linux kernel. The resume interval includes restarting Granian and waiting for readiness.
+## Earlier experiments
 
-Each JSON sample contains seconds since phase start and per-PID values for process group, PSS and RSS in KiB, cumulative CPU seconds and write_bytes. Summary memory values are MiB. Each sample takes additional time beyond the 250 ms delay. Counter deltas can miss brief processes and activity before the first sample. Only the test processes are counted.
+- [1.0.3 · Search memory](idle-103.md)
+- [1.0.2 · Parent startup](idle-102.md)
+- [1.0.1 · Idle memory](idle-101.md)
+- [Script cache](script-preloader.md)
+- [Search worker](search-worker.md)
+- [Idle writes](idle-report.md)
+- [Early versions](legacy.md)
 
-PSS divides shared pages between processes. Summed RSS double-counts them. PSS excludes unmapped tmpfs contents and some kernel caches. CPU usage of 100% corresponds to one logical core. Linux write_bytes cannot establish physical NAND writes or card wear.
-
-## Results
-
-| Run | Results per query | Writes for three searches | CPU time | Wall time |
-| --- | --- | ---: | ---: | ---: |
-| 0.3.0 | 29, 26, 28 | 1,388 KiB | 3.00 s | 6.23 s |
-| 0.4.0 pilot | 29, 26, 28 | 208 KiB | 1.84 s | 6.67 s |
-
-Both runs kept the temporary search database on disk. The pilot included Gecko and history changes before the additional UserMessaging policy. Resuming took 20.26 s and 3,520 KiB, including tracker data downloads and timeouts.
-
-The final 0.4.0 run reused a tmpfs TMPDIR within the login session. Google CSE timed out, so the three searches returned 10, 10 and 11 results with 56 KiB written per query. Smaller SQLite pages apply only to new profiles. Remote Settings logged proxy errors. Navigation, rendering and history checks passed.
-
-The first 15 seconds back home saw 2,368 KiB of writes. After search shutdown the next 15-second sample saw 4,672 KiB in three browser bursts between 13.26 and 13.85 seconds. Corresponding pilot values were 20 and 296 KiB. These counters alone cannot identify files.
-
-After shutdown mean PSS was 371.77 MiB. Resuming returned 25 results in 8.77 seconds with 3.97 CPU seconds and 64 KiB written. TMPDIR occupied 364 KiB at the end. Network conditions and result counts varied. These short intervals exclude installation, gaps between phases, shutdown, video and heavy applications. They cannot establish whole-session savings or a daily write rate.
+The older measurements used different configurations. They are not benchmarks of the current release.

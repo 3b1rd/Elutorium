@@ -22,6 +22,14 @@ function installReel() {
   const close = tool("close","Close highlighted tab","M6 6l12 12M6 18 18 6",()=>{
     if (candidate && tabs().length>1) gBrowser.removeTab(candidate,{animate:false});
   });
+  const eclipse = tool("veil",veil ? "Close private window" : "New private window (Ctrl+Shift+P)",
+    "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M8 4a9 9 0 0 1 0 16M2 17l20-10",event=>{
+      exit();
+      if (veil) BrowserCommands.tryToCloseWindow(event);
+      else openVeil();
+    });
+  eclipse.setAttribute("title",eclipse.getAttribute("aria-label"));
+  eclipse.disabled = !PrivateBrowsingUtils.enabled;
   tool("new","New tab (Ctrl+T)","M12 5v14M5 12h14",()=>{
     exit();
     gBrowser.selectedTab = gBrowser.addTrustedTab(home, {inBackground:false});
@@ -50,8 +58,8 @@ function installReel() {
     if (candidate && !list.includes(candidate)) candidate = gBrowser.selectedTab;
     const t = candidate || gBrowser.selectedTab;
     const n = list.indexOf(t)+1;
-    reel.textContent = candidate ? "×" : String(n).padStart(2,"0");
-    reel.setAttribute("aria-label", candidate ? "Exit tab reel" : "Tabs "+n+" / "+list.length);
+    reel.textContent = candidate ? "×" : (veil ? "P" + n : String(n).padStart(2,"0"));
+    reel.setAttribute("aria-label", candidate ? "Exit tab reel" : (veil ? "Private tabs " : "Tabs ")+n+" / "+list.length);
     reel.setAttribute("aria-expanded",String(!!candidate));
     bar.toggleAttribute("data-reel",!!candidate);
     if (!candidate) { pick.textContent = ""; return; }

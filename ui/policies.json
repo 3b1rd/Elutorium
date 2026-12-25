@@ -8,7 +8,6 @@
     "DisableTelemetry": true,
     "DisableFirefoxStudies": true,
     "DisableAppUpdate": true,
-    "DisablePrivateBrowsing": true,
     "DisableProfileImport": true,
     "DisableSetDesktopBackground": true,
     "DontCheckDefaultBrowser": true,

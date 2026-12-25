@@ -79,3 +79,20 @@
   #el-nav:not([data-reel]) button:not(#el-reel) {width:32px;flex-basis:32px}
   #el-nav:has(input:focus) #el-ubo {display:none}
 }
+
+/* Veil: the notched dial changes shape and reads P1, P2, ... */
+#el-nav #el-veil {color:#99edcf;background:#1f4139;border-radius:22px 10px}
+#el-nav[data-veil] {background:#0d211f;border-color:#37645d}
+#el-nav[data-veil] #el-address {background:#1b3531;color:#e3fff4;caret-color:#89edcc}
+#el-nav[data-veil] #el-address:focus {border-color:#89edcc}
+#el-nav[data-veil] :is(#el-home,#el-end-veil) {color:#99edcf}
+#el-nav[data-veil] #el-reel {background:#99edcf;color:#08382d;clip-path:none;border-radius:18px 7px}
+#el-nav[data-veil] #el-pick {background:#22453e}
+#el-nav[data-veil] #el-new {background:#99edcf;color:#08382d}
+@media (max-width:480px) {
+  #el-nav[data-reel] button:not(#el-pick) {width:32px;flex-basis:32px}
+}
+@media (max-width:350px) {
+  #el-nav[data-reel] button:not(#el-pick) {width:29px;flex-basis:29px}
+  #el-nav[data-reel] #el-pick {padding-inline:3px}
+}

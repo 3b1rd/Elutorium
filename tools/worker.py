@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT/'sx'), str(ROOT/'runtime/deps')]
 OFFLINE = sys.argv[1:] == ['--offline-test']
+PRIVATE = sys.argv[1:] == ['--private']
 NAMES = ['offline'] if OFFLINE else ['duckduckgo', 'google cse']
 
 def setup(folder):
@@ -35,6 +36,9 @@ server:
   secret_key: "{secrets.token_hex(32)}"
 """)
     os.environ.update(SEARXNG_SETTINGS_PATH=str(config), SEARXNG_CACHE_PATH=folder, TMPDIR=folder)
+    if PRIVATE:
+        import logging
+        logging.disable(logging.CRITICAL)
     from searx.search import initialize
     initialize(enable_metrics=False)
     from searx.search import PROCESSORS
@@ -73,7 +77,7 @@ def query(text):
     return ''.join(out) or '<p>No results found.</p>'
 
 if __name__ == '__main__':
-    with tempfile.TemporaryDirectory(prefix='elutorium-') as folder:
+    with tempfile.TemporaryDirectory(prefix='elutorium-', dir='/dev/shm' if PRIVATE else None) as folder:
         setup(folder)
         if OFFLINE:
             assert query('sample') == 'ok'

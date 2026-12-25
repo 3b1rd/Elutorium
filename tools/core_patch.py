@@ -59,3 +59,6 @@ edit('engines/duckduckgo.py', changes=[
     ('    _q: list[str] = []', '''    if "!" in query:
         from searx.external_bang import EXTERNAL_BANGS, get_node
     _q: list[str] = []''')])
+# Keep SafeLoader semantics and use the bundled libyaml extension when available.
+edit('settings_loader.py',changes=[('yaml.safe_load(settings_yaml)',
+    'yaml.load(settings_yaml, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))')])

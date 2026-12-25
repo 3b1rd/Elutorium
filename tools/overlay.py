@@ -52,7 +52,12 @@ def transform(name, data):
           case "cmd_newNavigatorTabNoEvent":
             document.getElementById("el-new")?.click();
             return;
+          case "goHome":
+            document.getElementById("el-home")?.click();
+            return;
           case "Tools:PrivateBrowsing":
+            document.getElementById("el-nav")?.dispatchEvent(new Event("el-private"));
+            return;
           case "Tools:Addons":
           case "Tools:AIWindow":
           case "Tools:ClassicWindow":

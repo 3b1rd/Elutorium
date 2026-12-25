@@ -26,7 +26,11 @@ def refresh(tree):
             raise ValueError("Missing browser toolbar resources")
         if 'chrome/browser/content/branding/about-logo.svg' not in old.namelist():
             raise ValueError('Unexpected branding layout')
+        veil = "modules/ElutoriumVeil.sys.mjs"
+        new.writestr(veil, (UI/"ElutoriumVeil.sys.mjs").read_bytes())
         for entry in old.infolist():
+            if entry.filename == veil:
+                continue
             name = entry.filename
             data = assets.get(name.split('/')[-1]) if '/content/branding/' in name else None
             if name == 'chrome/browser/content/browser/built_in_addons.json':

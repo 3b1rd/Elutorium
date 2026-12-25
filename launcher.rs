@@ -8,11 +8,20 @@ use std::{
 
 const IDLE: Duration = Duration::from_secs(20);
 const LIMIT: usize = 8192;
-type Job = (String, SyncSender<String>);
+// Epoch zero belongs to ordinary browsing. Closing Veil interrupts even a
+// blocked worker read. An older close cannot interrupt a newer window group.
+static PRIVATE_SOCKET: std::sync::Mutex<Option<(u64, UnixStream)>> = std::sync::Mutex::new(None);
+static CLOSED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+use std::sync::atomic::Ordering::SeqCst;
+enum Job {
+    Close(u64),
+    Warm,
+    Query { text: String, epoch: u64, reply: SyncSender<String> },
+}
 struct Worker { child: Child, socket: UnixStream }
 
 impl Worker {
-    fn start(dir: &Path) -> io::Result<Self> {
+    fn start(dir: &Path, epoch: u64) -> io::Result<Self> {
         let (socket, other) = UnixStream::pair()?;
         socket.set_read_timeout(Some(Duration::from_secs(30)))?;
         socket.set_write_timeout(Some(Duration::from_secs(3)))?;
@@ -22,7 +31,14 @@ impl Worker {
         } else if Path::new("/dev/shm").is_dir() {
             cmd.env("TMPDIR", "/dev/shm");
         }
-        let child = cmd.arg("-ISB").arg(dir.join("tools/worker.py"))
+        cmd.arg("-ISB").arg(dir.join("tools/worker.py"));
+        if epoch != 0 {
+            let mut active = PRIVATE_SOCKET.lock().unwrap();
+            if epoch <= CLOSED.load(SeqCst) { return Err(io::Error::other("Closed private session")); }
+            *active = Some((epoch, socket.try_clone()?));
+            cmd.arg("--private").stdout(Stdio::null()).stderr(Stdio::null());
+        }
+        let child = cmd
             .stdin(Stdio::from(OwnedFd::from(other))).spawn()?;
         let mut worker = Self { child, socket };
         let mut ready = [0];
@@ -45,6 +61,7 @@ impl Worker {
 }
 impl Drop for Worker {
     fn drop(&mut self) {
+        PRIVATE_SOCKET.lock().unwrap().take();
         let _ = self.socket.shutdown(std::net::Shutdown::Both);
         for _ in 0..20 {
             if let Ok(Some(_)) = self.child.try_wait() { return; }
@@ -56,25 +73,45 @@ impl Drop for Worker {
 }
 
 fn search(dir: PathBuf, rx: mpsc::Receiver<Job>) {
-    let mut worker = Worker::start(&dir).ok();
+    let mut worker: Option<Worker> = None;
+    let mut epoch = 0;
+    let mut expires = std::time::Instant::now();
     loop {
+        if worker.is_some() && (expires <= std::time::Instant::now() ||
+            (epoch != 0 && epoch <= CLOSED.load(SeqCst))) { worker = None; }
         let job = if worker.is_some() {
-            match rx.recv_timeout(IDLE) {
+            match rx.recv_timeout(expires.saturating_duration_since(std::time::Instant::now())) {
                 Ok(job) => job,
                 Err(RecvTimeoutError::Timeout) => { worker = None; continue; }
                 Err(_) => break,
             }
         } else if let Ok(job) = rx.recv() { job } else { break };
-        let (q, reply) = job;
-        if worker.is_none() { worker = Worker::start(&dir).ok(); }
-        if let Some(w) = worker.as_mut() {
-            match w.query(&q) {
-                Ok(body) => { let _ = reply.send(body); }
-                Err(_) => worker = None,
+        match job {
+            Job::Close(id) => {
+                if epoch == id { worker = None; }
+            }
+            Job::Warm => {
+                if worker.is_none() {
+                    epoch = 0;
+                    worker = Worker::start(&dir, 0).ok();
+                    expires = std::time::Instant::now() + Duration::from_secs(8);
+                }
+            }
+            Job::Query {text, epoch:id, reply} => {
+                if id != 0 && id <= CLOSED.load(SeqCst) { continue; }
+                if epoch != id { drop(worker.take()); epoch = id; }
+                if worker.is_none() { worker = Worker::start(&dir, id).ok(); }
+                let result = worker.as_mut().and_then(|w| w.query(&text).ok());
+                if let Some(body) = result {
+                    expires = std::time::Instant::now() +
+                        if id == 0 { IDLE } else { Duration::from_secs(10) };
+                    let _ = reply.send(body);
+                } else { worker = None; }
             }
         }
     }
 }
+
 
 fn decode(s: &str) -> Option<String> {
     let mut bytes = s.bytes();
@@ -120,11 +157,17 @@ fn serve(mut conn: TcpStream, host: &str, ui: &Path, jobs: &SyncSender<Job>) -> 
         else { return Ok(()) };
     let (page, params) = path.split_once('?').unwrap_or((path, ""));
     let mut valid = false;
+    let mut warm = false;
+    let mut epoch = 0u64;
+    let mut close = 0u64;
     loop {
         let mut h = String::new();
         if reader.read_line(&mut h)? == 0 { return Ok(()); }
         if h == "\r\n" { break; }
         let Some((key,value)) = h.split_once(':') else { return Ok(()); };
+        if key.eq_ignore_ascii_case("x-elutorium-warm") && value.trim()=="1" { warm = true; }
+        if key.eq_ignore_ascii_case("x-elutorium-private") { epoch = value.trim().parse().unwrap_or(0); }
+        if key.eq_ignore_ascii_case("x-elutorium-end") { close = value.trim().parse().unwrap_or(0); }
         if key.eq_ignore_ascii_case("host") {
             if valid || value.trim() != host { return Ok(()); }
             valid = true;
@@ -133,26 +176,46 @@ fn serve(mut conn: TcpStream, host: &str, ui: &Path, jobs: &SyncSender<Job>) -> 
             return write!(conn, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
         }
     }
-    if !valid || page != "/" {
+    if valid && page == "/veil-end" && close != 0 {
+        CLOSED.fetch_max(close, SeqCst);
+        if let Some((id,socket)) = PRIVATE_SOCKET.lock().unwrap().as_ref() {
+            if *id == close { let _ = socket.shutdown(std::net::Shutdown::Both); }
+        }
+        let _ = jobs.try_send(Job::Close(close));
+        return write!(conn, "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
+    }
+    let private = page == "/veil/" || epoch != 0;
+    if valid && warm && !private && page == "/warm" {
+        let _ = jobs.try_send(Job::Warm);
+        return write!(conn, "HTTP/1.1 204 No Content\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
+    }
+    if !valid || !matches!(page, "/" | "/veil/") {
         return write!(conn, "HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
     }
     let raw = params.split('&').find_map(|p| p.strip_prefix("q=")).unwrap_or("");
     let decoded = decode(raw).unwrap_or_default();
     let q = decoded.trim();
     if q.len() > LIMIT || q.chars().any(char::is_control) { return Ok(()); }
+    if private && epoch == 0 && !q.is_empty() {
+        return write!(conn, "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\nOpen a Veil window to search.");
+    }
     let body = if q.is_empty() {
-        fs::read_to_string(ui.join("home.html"))?
+        fs::read_to_string(ui.join(if private {"veil-home.html"} else {"home.html"}))?
     } else if let Some(dest) = address(q) {
         return write!(conn, "HTTP/1.1 303 See Other\r\nLocation: {dest}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n");
     } else {
         let (reply, result) = mpsc::sync_channel(1);
-        let content = jobs.try_send((q.to_owned(), reply)).ok()
+        let content = jobs.try_send(Job::Query { text:q.to_owned(), epoch, reply }).ok()
             .and_then(|_| result.recv_timeout(Duration::from_secs(65)).ok())
             .unwrap_or_else(|| "<p>Search unavailable. Try again.</p>".into());
         let safe = q.replace('&',"&amp;").replace('<',"&lt;").replace('>',"&gt;").replace('"',"&quot;");
-        let template = fs::read_to_string(ui.join("results.html"))?;
+        let template = fs::read_to_string(ui.join(if private {"veil-results.html"} else {"results.html"}))?;
         let (before,after) = template.split_once("@BODY@").ok_or(io::Error::other("Invalid template"))?;
-        before.replace("@QUERY@", &safe) + &content + after
+        let mut html = before.replace("@QUERY@", &safe);
+        html.reserve(content.len()+after.len());
+        html.push_str(&content);
+        html.push_str(after);
+        html
     };
     write!(conn, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nContent-Security-Policy: default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{}",body.len(),body)
 }

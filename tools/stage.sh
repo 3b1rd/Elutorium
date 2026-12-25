@@ -18,6 +18,15 @@ install -m644 packaging/version_frozen.py "$p/sx/searx/version_frozen.py"
 cp -r "build/runtime-$arch" "$p/runtime"
 cp tools/worker.py "$p/tools/"
 python3 tools/core_patch.py "$p/sx/searx"
+hostpy=${ELUTORIUM_BUILD_PYTHON:-}
+if [[ -z "$hostpy" ]]; then
+    hostpy=$(uv python find --managed-python 3.12.16 2>/dev/null || true)
+    if [[ -z "$hostpy" ]]; then
+        uv python install --no-bin 3.12.16
+        hostpy=$(uv python find --managed-python 3.12.16)
+    fi
+fi
+"$hostpy" -ISB tools/bytecode.py "$p"
 python3 tools/pages.py "$p/ui"
 install -m755 "build/launcher-$arch" "$p/launcher"
 chmod -R u+rwX,go+rX,go-w "$p"

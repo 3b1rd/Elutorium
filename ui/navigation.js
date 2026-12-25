@@ -1,10 +1,37 @@
 // Runs in the browser document, never in the visited page.
 window.addEventListener("load", () => {
-  const home = Services.prefs.getStringPref("browser.startup.homepage");
-  if (!/^http:\/\/127\.0\.0\.1:\d+\/$/.test(home)) return;
+  const rootURL = Services.prefs.getStringPref("browser.startup.homepage");
+  if (!/^http:\/\/127\.0\.0\.1:\d+\/$/.test(rootURL)) return;
+  const veil = PrivateBrowsingUtils.isWindowPrivate(window);
+  const home = veil ? rootURL+"veil/" : rootURL;
+  // Also cover direct navigation to a normal history URL inside a private window.
+  if (veil) {
+    const {enterVeil,leaveVeil} = ChromeUtils.importESModule(
+      "resource:///modules/ElutoriumVeil.sys.mjs"
+    );
+    const epoch = enterVeil();
+    window.addEventListener("unload",()=>leaveVeil(rootURL),{once:true});
+    const tagPrivate = subject => {
+      const http = subject.QueryInterface(Ci.nsIHttpChannel);
+      if (http.URI.spec.startsWith(rootURL) &&
+          http.loadInfo.originAttributes.privateBrowsingId > 0) {
+        http.setRequestHeader("X-Elutorium-Private",epoch,false);
+      }
+    };
+    Services.obs.addObserver(tagPrivate,"http-on-modify-request");
+    window.addEventListener("unload",()=>Services.obs.removeObserver(tagPrivate,"http-on-modify-request"),{once:true});
+  }
+  function openVeil() {
+    if (!PrivateBrowsingUtils.enabled) return;
+    const args = Cc["@mozilla.org/supports-string;1"].createInstance(Ci.nsISupportsString);
+    args.data = rootURL+"veil/";
+    OpenBrowserWindow({private:true,args});
+  }
   const make = tag => document.createElementNS("http://www.w3.org/1999/xhtml",tag);
   const bar = make("nav");
   bar.id = "el-nav";
+  bar.toggleAttribute("data-veil",veil);
+  bar.addEventListener("el-private",openVeil);
   bar.setAttribute("aria-label","Navigation");
   const button = (name,title,d,action) => {
     const b = make("button");
@@ -22,7 +49,7 @@ window.addEventListener("load", () => {
   };
   const back = button("back","Back (Alt+←)","M20 12H4m7-7-7 7 7 7",()=>gBrowser.goBack());
   const forward = button("forward","Forward (Alt+→)","M4 12h16m-7-7 7 7-7 7",()=>gBrowser.goForward());
-  button("home","Home (Alt+Home)","M3 10 12 3l9 7v10h-6v-7H9v7H3Z",()=>BrowserCommands.home());
+  button("home","Home (Alt+Home)","M3 10 12 3l9 7v10h-6v-7H9v7H3Z",()=>openTrustedLinkIn(home,"current"));
   const input = make("input");
   input.id="el-address";
   input.placeholder="Search or enter address";
@@ -32,71 +59,90 @@ window.addEventListener("load", () => {
   input.spellcheck=false;
   bar.append(input);
   const reload = button("reload","Reload (Ctrl+R)","M20 10a8 8 0 1 0-1 7M20 4v6h-6",()=>BrowserCommands.reload());
-  // The profile's extension state is authoritative, including after updates.
-  const uboID = "uBlock0@raymondhill.net";
-  const {AddonManager: addons} = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
-  const shield = button("ubo","uBlock Origin","M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z",toggleBlocker);
-  function paintBlocker(addon, error=false) {
-    const active = !!addon?.isActive;
-    shield.setAttribute("aria-pressed", String(active));
-    shield.toggleAttribute("data-error",error);
-    shield.setAttribute("aria-label", "uBlock Origin " + (error ? "unavailable, retry" : active ? "on" : "off"));
-  }
-  async function toggleBlocker() {
-    if (shield.disabled) return;
-    shield.disabled = true;
-    shield.setAttribute("aria-busy","true");
-    let addon;
-    try {
-      addon = await addons.getAddonByID(uboID);
-      if (!addon) {
-        const install = await addons.getInstallForURL(
-          "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi",
-          {telemetryInfo:{source:"other"}}
-        );
-        install.addListener({
-          onDownloadEnded(task) {
-            const a = task.addon;
-            if (a?.id !== uboID || a.type !== "extension" || a.appDisabled ||
-                !(a.signedState >= addons.SIGNEDSTATE_SIGNED)) {
-              task.cancel();
-              return false;
-            }
-            return true;
-          }
-        });
-        await install.install();
-        addon = await addons.getAddonByID(uboID);
-        if (!addon || addon.appDisabled) throw Error("Incompatible uBlock Origin");
-        if (addon.userDisabled) await addon.enable();
-      } else if (addon.isActive) {
-        await addon.disable();
-      } else {
-        if (addon.appDisabled) throw Error("uBlock Origin unavailable");
-        await addon.enable();
-      }
-      paintBlocker(addon);
-    } catch (error) {
-      paintBlocker(addon,true);
-      console.error("uBlock Origin",error);
-    } finally {
-      shield.disabled = false;
-      shield.removeAttribute("aria-busy");
+  if (veil) {
+    const end = button("end-veil","Close private window","M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0M9 9l6 6m0-6-6 6",event=>BrowserCommands.tryToCloseWindow(event));
+    end.setAttribute("title","Close private window");
+  } else {
+    // The profile's extension state is authoritative, including after updates.
+    const uboID = "uBlock0@raymondhill.net";
+    const {AddonManager: addons} = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
+    const shield = button("ubo","uBlock Origin","M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z",toggleBlocker);
+    function paintBlocker(addon, error=false) {
+      const active = !!addon?.isActive;
+      shield.setAttribute("aria-pressed", String(active));
+      shield.toggleAttribute("data-error",error);
+      shield.setAttribute("aria-label", "uBlock Origin " + (error ? "unavailable, retry" : active ? "on" : "off"));
     }
+    async function toggleBlocker() {
+      if (shield.disabled) return;
+      shield.disabled = true;
+      shield.setAttribute("aria-busy","true");
+      let addon;
+      try {
+        addon = await addons.getAddonByID(uboID);
+        if (!addon) {
+          const install = await addons.getInstallForURL(
+            "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi",
+            {telemetryInfo:{source:"other"}}
+          );
+          install.addListener({
+            onDownloadEnded(task) {
+              const a = task.addon;
+              if (a?.id !== uboID || a.type !== "extension" || a.appDisabled ||
+                  !(a.signedState >= addons.SIGNEDSTATE_SIGNED)) {
+                task.cancel();
+                return false;
+              }
+              return true;
+            }
+          });
+          await install.install();
+          addon = await addons.getAddonByID(uboID);
+          if (!addon || addon.appDisabled) throw Error("Incompatible uBlock Origin");
+          if (addon.userDisabled) await addon.enable();
+        } else if (addon.isActive) {
+          await addon.disable();
+        } else {
+          if (addon.appDisabled) throw Error("uBlock Origin unavailable");
+          await addon.enable();
+        }
+        paintBlocker(addon);
+      } catch (error) {
+        paintBlocker(addon,true);
+        console.error("uBlock Origin",error);
+      } finally {
+        shield.disabled = false;
+        shield.removeAttribute("aria-busy");
+      }
+    }
+    const updateBlocker = a => { if (a.id === uboID) paintBlocker(a); };
+    const events = {onEnabled:updateBlocker, onDisabled:updateBlocker, onInstalled:updateBlocker,
+      onUninstalled(a) { if (a.id === uboID) paintBlocker(null); }};
+    addons.addAddonListener(events);
+    window.addEventListener("unload",()=>addons.removeAddonListener(events),{once:true});
+    addons.getAddonByID(uboID).then(a=>paintBlocker(a),()=>paintBlocker(null,true));
+    // No query, URL or typed character leaves the browser during warmup.
+    let warmAt = -Infinity;
+    function warm() {
+      if (performance.now()-warmAt < 8000) return;
+      warmAt = performance.now();
+      window.fetch(rootURL+"warm",{headers:{"X-Elutorium-Warm":"1"},
+        credentials:"omit",cache:"no-store",redirect:"error"}).catch(()=>{});
+    }
+    input.addEventListener("input",warm);
+    window.addEventListener("keydown",event=>{
+      if (event.isTrusted && !event.ctrlKey && !event.altKey && !event.metaKey &&
+          event.key.length===1 && gBrowser.currentURI.spec===home &&
+          document.activeElement===gBrowser.selectedBrowser) warm();
+    },true);
   }
-  const updateBlocker = a => { if (a.id === uboID) paintBlocker(a); };
-  const events = {onEnabled:updateBlocker, onDisabled:updateBlocker, onInstalled:updateBlocker,
-    onUninstalled(a) { if (a.id === uboID) paintBlocker(null); }};
-  addons.addAddonListener(events);
-  window.addEventListener("unload",()=>addons.removeAddonListener(events),{once:true});
-  addons.getAddonByID(uboID).then(a=>paintBlocker(a),()=>paintBlocker(null,true));
   document.getElementById("navigator-toolbox").append(bar);
   function refresh() {
     const spec = gBrowser.currentURI.spec;
     back.disabled = !gBrowser.selectedBrowser.canGoBack;
     forward.disabled = !gBrowser.selectedBrowser.canGoForward;
     const local = spec === home || spec.startsWith(home+"?");
-    input.placeholder = spec===home ? "Home" : "Search or enter address";
+    input.placeholder = spec===home ? (veil ? "Private" : "Home") : "Search or enter address";
     if (document.activeElement!==input) {
       input.value = local ? new URL(spec).searchParams.get("q") || "" : spec;
       input.scrollLeft=0;

@@ -15,6 +15,12 @@ for home in (True, False):
         heading='<header>'+(ui/'mark.svg').read_text()+'<h1>Elutorium</h1></header>' if home else '',
         focus='autofocus' if home else '', value='' if home else '@QUERY@', content='' if home else '@BODY@')
     (ui/(mode+'.html')).write_text(text)
+    private = page.substitute(favicon=base64.b64encode((ui/'icons/32.png').read_bytes()).decode(),
+        title='Veil' if home else '@QUERY@', css=(ui/'theme.css').read_text()+(ui/'veil.css').read_text(),
+        mode=mode, heading='<header>'+(ui/'veil.svg').read_text()+'<h1>Veil</h1></header>' if home else '',
+        focus='autofocus' if home else '', value='' if home else '@QUERY@',
+        content='<aside>Look for P on the tab dial to confirm private browsing.</aside>' if home else '@BODY@')
+    (ui/('veil-'+mode+'.html')).write_text(private.replace('action="/"','action="/veil/"'))
 prefs = json.loads((ui/'prefs.json').read_text())
 (ui/'defaults.js').write_text(''.join(f'user_pref("{k}", {json.dumps(v)});\n' for k,v in prefs.items()))
 with sqlite3.connect(ui/'places.seed') as db:
@@ -24,6 +30,6 @@ with sqlite3.connect(ui/'places.seed') as db:
 import hashlib
 digest = hashlib.sha256()
 digest.update(Path(__file__).with_name("parent.py").read_bytes())
-for name in ('navigation.js','reel.js','chrome.css'):
+for name in ('navigation.js','reel.js','chrome.css','ElutoriumVeil.sys.mjs'):
     digest.update((ui/name).read_bytes())
 (ui/'toolbar.sha256').write_text(digest.hexdigest())

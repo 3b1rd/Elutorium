@@ -1,6 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="174" viewBox="0 0 900 174">
 <title>Elutorium</title>
 <rect width="900" height="174" rx="24" fill="#131217"/>
-<g transform="translate(276 48.5) scale(.77)"><rect x="3" y="3" width="94" height="94" rx="25" fill="#c6b5ff"/><rect x="17" y="14" width="20" height="5" rx="2.5" fill="#342460"/><circle cx="76" cy="17" r="5" fill="#342460"/><circle cx="50" cy="57" r="34" fill="#342460"/><g transform="translate(10 8) scale(.83)"><path d="M57 30C39 23 12 40 14 65C15 89 41 101 62 91C79 83 81 62 68 55C55 47 39 57 43 69C45 77 57 78 59 70C56 73 51 71 52 67C54 61 66 64 63 74C59 85 39 84 33 70C27 56 39 44 54 46Q61 52 68 49L79 43Q84 39 78 34L67 27Q61 24 57 30Z" fill="#91d9cc"/><circle cx="65" cy="35" r="3.8" fill="#342460"/><path d="M39 36L31 28L22 30" fill="none" stroke="#91d9cc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M44 43L46 53L40 58" fill="none" stroke="#91d9cc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 64L14 71L12 78" fill="none" stroke="#91d9cc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M29 65L36 65L38 71" fill="none" stroke="#91d9cc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22" cy="30" r="3.3" fill="#91d9cc"/><circle cx="40" cy="58" r="3.3" fill="#91d9cc"/><circle cx="12" cy="78" r="3.3" fill="#91d9cc"/><circle cx="38" cy="71" r="3.3" fill="#91d9cc"/><circle cx="19" cy="28" r="1.8" fill="#91d9cc"/><circle cx="19" cy="32" r="1.8" fill="#91d9cc"/><circle cx="23" cy="33" r="1.8" fill="#91d9cc"/><circle cx="9" cy="76" r="1.8" fill="#91d9cc"/><circle cx="9" cy="80" r="1.8" fill="#91d9cc"/><circle cx="13" cy="81" r="1.8" fill="#91d9cc"/></g></g>
+<defs><clipPath id="edge"><rect width="900" height="174" rx="24"/></clipPath></defs>
+<g clip-path="url(#edge)">
+<circle cx="839" cy="68" r="151" fill="#192b2a"/>
+<circle cx="839" cy="68" r="122" fill="none" stroke="#375951" stroke-width="2" stroke-dasharray="2 9"/>
+<g transform="translate(762 -4) scale(1.8)">
+  <circle cx="40" cy="40" r="29" fill="#99edcf"/>
+  <circle cx="48" cy="36" r="24" fill="#29524a"/>
+  <path d="M7 56L73 24" stroke="#101e1c" stroke-width="9" stroke-linecap="round"/>
+  <path d="M7 56L73 24" stroke="#cab9ff" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="68" cy="12" r="4" fill="#cab9ff"/>
+</g>
+<circle cx="45" cy="93" r="146" fill="#292339"/>
+<g fill="none" stroke="#655489" stroke-width="2">
+<circle cx="45" cy="93" r="120"/><circle cx="45" cy="93" r="87"/><circle cx="45" cy="93" r="52"/>
+</g>
+<circle cx="132" cy="93" r="10" fill="#c6b5ff"/>
+<circle cx="45" cy="41" r="6" fill="#99edcf"/>
+<path d="M183 118q0 17 17 17-17 0-17 17 0-17-17-17 17 0 17-17" fill="#d2c3ff"/>
+</g><g transform="translate(276 48.5) scale(.77)"><rect x="3" y="3" width="94" height="94" rx="25" fill="#c6b5ff"/><rect x="17" y="14" width="20" height="5" rx="2.5" fill="#342460"/><circle cx="76" cy="17" r="5" fill="#342460"/><circle cx="50" cy="57" r="34" fill="#342460"/><g transform="translate(10 8) scale(.83)"><path d="M57 30C39 23 12 40 14 65C15 89 41 101 62 91C79 83 81 62 68 55C55 47 39 57 43 69C45 77 57 78 59 70C56 73 51 71 52 67C54 61 66 64 63 74C59 85 39 84 33 70C27 56 39 44 54 46Q61 52 68 49L79 43Q84 39 78 34L67 27Q61 24 57 30Z" fill="#91d9cc"/><circle cx="65" cy="35" r="3.8" fill="#342460"/><path d="M39 36L31 28L22 30" fill="none" stroke="#91d9cc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M44 43L46 53L40 58" fill="none" stroke="#91d9cc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 64L14 71L12 78" fill="none" stroke="#91d9cc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M29 65L36 65L38 71" fill="none" stroke="#91d9cc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22" cy="30" r="3.3" fill="#91d9cc"/><circle cx="40" cy="58" r="3.3" fill="#91d9cc"/><circle cx="12" cy="78" r="3.3" fill="#91d9cc"/><circle cx="38" cy="71" r="3.3" fill="#91d9cc"/><circle cx="19" cy="28" r="1.8" fill="#91d9cc"/><circle cx="19" cy="32" r="1.8" fill="#91d9cc"/><circle cx="23" cy="33" r="1.8" fill="#91d9cc"/><circle cx="9" cy="76" r="1.8" fill="#91d9cc"/><circle cx="9" cy="80" r="1.8" fill="#91d9cc"/><circle cx="13" cy="81" r="1.8" fill="#91d9cc"/></g></g>
 <text x="365" y="108" font-family="Roboto, Noto Sans, system-ui, sans-serif" font-size="62" font-weight="500" letter-spacing="-3.41" textLength="257" lengthAdjust="spacingAndGlyphs" fill="#ebe7f2">Elutorium</text>
 </svg>
