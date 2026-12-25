@@ -3,7 +3,7 @@
 <p align="center"><strong>A compact Linux browser for cyberdecks and handhelds.</strong><br>
 Gecko · Local SearXNG · Dark by default</p>
 
-<p align="center"><a href="https://github.com/3b1rd/Elutorium/releases/latest"><strong>Download</strong></a>　·　<a href="BENCHMARKS.md">Benchmarks</a>　·　<a href="docs/CONTROLS.md">Controls</a>　·　<a href="docs/BUILD.md">Build from source</a></p>
+<p align="center"><a href="https://github.com/3b1rd/Elutorium/releases/latest"><strong>Download</strong></a>　·　<a href="docs/SCREENSHOTS.md">Screenshots</a>　·　<a href="BENCHMARKS.md">Benchmarks</a>　·　<a href="docs/CONTROLS.md">Controls</a>　·　<a href="docs/BUILD.md">Build from source</a></p>
 
 ## One bar, two modes
 
