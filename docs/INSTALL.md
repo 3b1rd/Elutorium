@@ -1,6 +1,19 @@
 # Install Elutorium 1.1.7
 
-Choose one format from [GitHub Releases](https://github.com/3b1rd/Elutorium/releases). Look for x86_64 or amd64 on an Intel or AMD PC, and aarch64 or arm64 on a 64-bit ARM device. Check with `uname -m` if unsure.
+[**Download from GitHub Releases**](https://github.com/3b1rd/Elutorium/releases/tag/v1.1.7)
+
+## Platform support
+
+<table width="100%">
+  <tr><th align="left" width="540">Platform</th><th width="180">x86_64</th><th width="180">ARM64</th></tr>
+  <tr><td><a href="#fedora">Fedora · RPM</a></td><td align="center">✅</td><td align="center">✅</td></tr>
+  <tr><td><a href="#debian-and-ubuntu">Debian, Ubuntu · DEB</a></td><td align="center">✅</td><td align="center">✅</td></tr>
+  <tr><td><a href="#flatpak">Linux · Flatpak</a></td><td align="center">✅</td><td align="center">✅</td></tr>
+  <tr><td>Windows</td><td align="center">❌</td><td align="center">❌</td></tr>
+  <tr><td>macOS</td><td align="center">❌</td><td align="center">❌</td></tr>
+</table>
+
+Run `uname -m` to check your architecture. For DEB packages, choose `amd64` for `x86_64` or `arm64` for `aarch64`.
 
 [Verify the signed checksums](BUILD.md#release-signatures) before installing. Run the command for your package in the directory where you saved it.
 
