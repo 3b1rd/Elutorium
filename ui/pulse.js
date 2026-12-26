@@ -47,7 +47,7 @@ function hold(node,action) {
 hold(homeButton,()=>BrowserCommands.reloadSkipCache());
 
 function installUndo(create,exit) {
-  const stack=[];
+  const stack=veil?privateUndo:[];
   gBrowser.tabContainer.addEventListener("TabClose",e=>{
     const tab=e.target;
     if(e.detail?.adoptedBy || window.closed) return;
@@ -57,14 +57,14 @@ function installUndo(create,exit) {
       const uri=new URL(url);
       if(uri.username || uri.password) return;
     } catch {return;}
-    stack.unshift({url,title:(tab.label||"").slice(0,200)});
+    stack.unshift(url);
     if(stack.length>5)stack.pop();
   });
   function undo(){
     if(!stack.length)return;
     exit();
     const item=stack[0];
-    const tab=gBrowser.addTab(item.url,{
+    const tab=gBrowser.addTab(item,{
       triggeringPrincipal:Services.scriptSecurityManager.createNullPrincipal(
         {privateBrowsingId:veil?1:0}),inBackground:false
     });
@@ -72,7 +72,7 @@ function installUndo(create,exit) {
   }
   bar.addEventListener("el-undo",undo);
   hold(create,undo);
-  window.addEventListener("unload",()=>{stack.length=0;},{once:true});
+  window.addEventListener("unload",()=>{if(!veil)stack.length=0;},{once:true});
 }
 
 // Recognize horizontal touch movement only. Leave page interiors to Gecko.
@@ -177,16 +177,28 @@ function installHistory(){
 }
 
 // Observe Gecko's existing list. Never open files outside Gecko's checks.
+const openedPulse=Date.now();
+let requestedPulse=false;
+bar.addEventListener("el-pulse-open",()=>{requestedPulse=true;startPulse();});
+let pulseStarted=false;
+function startPulse(){
+  if(!pulseStarted && !window.closed){
+    pulseStarted=true;
+    installPulse().catch(console.error);
+  }
+}
 async function installPulse(){
   const {Downloads}=ChromeUtils.importESModule("resource://gre/modules/Downloads.sys.mjs");
-  const opened=Date.now();
+  const opened=openedPulse;
   const list=await Downloads.getList(veil?Downloads.PRIVATE:Downloads.PUBLIC);
   if(window.closed)return;
   const items=new Set(),waiting=new Set();
   let current,box,name,detail,fill,count,primary,secondary,hide,clock;
-  let initial=true,last=-Infinity,problem="";
-  const paused=d=>d.canceled && d.hasPartialData;
-  const finished=d=>d.succeeded || d.error || (d.canceled && !d.hasPartialData);
+  let last=-Infinity,problem="";
+  let latest;
+  const checked=new WeakSet();
+  const paused=d=>d.hasPartialData && (d.canceled || (d.error && !d.error.becauseBlocked));
+  const finished=d=>d.succeeded || (d.error && !paused(d)) || (d.canceled && !d.hasPartialData);
   const bytes=n=>n<1024?n+" B":n>=1048576?(n/1048576).toFixed(1)+" MiB":Math.round(n/1024)+" KiB";
   function createBox(){
     box=make("section");box.id="el-pulse";
@@ -205,6 +217,13 @@ async function installPulse(){
     name=add("b");name.setAttribute("role","status");
     detail=add("span");
     const rail=add("div");fill=make("div");rail.append(fill);
+    rail.tabIndex=0;
+    rail.setAttribute("role","button");
+    rail.setAttribute("aria-label","Toggle compact download progress");
+    rail.addEventListener("click",()=>box.toggleAttribute("data-mini"));
+    rail.addEventListener("keydown",e=>{
+      if(["Enter"," "].includes(e.key)){e.preventDefault();rail.click();}
+    });
     primary=add("button",()=>act(false));
     secondary=add("button",()=>act(true));
     document.documentElement.append(box);
@@ -218,14 +237,14 @@ async function installPulse(){
       if(d.succeeded){
         await (second?d.showContainingDirectory():d.launch());
       }else if(second){
-        if(!d.error){
+        if(!d.error || paused(d)){
           waiting.add(d);
           await d.cancel();
           await d.removePartialData();
         }
         remove(d);
       }else if(paused(d)){
-        void d.start().catch(()=>queue());
+        checked.delete(d);d._elNoSpace=false;void d.start().catch(()=>queue());
       }else if(!d.stopped && d.tryToKeepPartialData){
         waiting.add(d);await d.cancel();
       }else if(d.error)remove(d);
@@ -255,30 +274,58 @@ async function installPulse(){
     const pct=d.succeeded?100:d.hasProgress?d.progress:null;
     const left=d.speed>0 && d.totalBytes>d.currentBytes?Math.ceil((d.totalBytes-d.currentBytes)/d.speed):0;
     const eta=left>60?Math.ceil(left/60)+" min":left+" s";
-    detail.textContent=problem || (d.succeeded?"Saved · "+bytes(d.target.size ?? d.currentBytes):
-      d.error?(d.error.becauseBlocked?"Blocked":"Download failed"):
+    if(d.stopped)box.removeAttribute("data-mini");
+    let active=0,rate=0;
+    for(const item of items)if(!item.stopped){active++;rate+=item.speed||0;}
+    detail.textContent=d._elNoSpace?"Not enough space":problem || (d.succeeded?"Saved · "+bytes(d.target.size ?? d.currentBytes):
       paused(d)?"Paused · "+bytes(d.currentBytes):
+      d.error?(d.error.becauseBlocked?"Blocked":"Download failed"):
+      active>1?active+" active · "+bytes(rate)+"/s total":
       (pct===null?bytes(d.currentBytes):pct+"%")+(d.speed?" · "+bytes(d.speed)+"/s":"")+(left?" · "+eta:""));
     fill.style.width=(pct??0)+"%";
-    primary.hidden=!!d.error || (!d.succeeded && !paused(d) && !d.tryToKeepPartialData);
+    primary.hidden=(!!d.error && !paused(d)) || (!d.succeeded && !paused(d) && !d.tryToKeepPartialData);
     primary.textContent=d.succeeded?"Open":paused(d)?"Resume":"Pause";
-    secondary.textContent=d.succeeded?"Folder":d.error?"Dismiss":"Cancel";
+    secondary.textContent=d.succeeded?"Folder":d.error && !paused(d)?"Dismiss":"Cancel";
     primary.disabled=secondary.disabled=waiting.has(d);
     if(finished(d) && !hide)hide=setTimeout(()=>remove(d),6000);
     if(!finished(d)){clearTimeout(hide);hide=0;}
   }
   function update(d){
-    if(d.canceled && !d.hasPartialData && !waiting.has(d)){remove(d);return;}
-    if(d.stopped && !paused(d) && (initial || (!items.has(d) && d.startTime?.getTime()<opened)))return;
+    if(d.canceled && !d.hasPartialData && !d._elNoSpace && latest===d)latest=null;
+    if((!d.canceled || d.hasPartialData || d._elNoSpace) &&
+       (!latest || d.startTime>=latest.startTime))latest=d;
+    if(!d.stopped && d.totalBytes>0 && d.target.path && !checked.has(d)){
+      checked.add(d);
+      try{
+        const file=Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+        file.initWithPath(d.target.path);
+        const free=file.parent.diskSpaceAvailable;
+        if(free>=0 && free<d.totalBytes-d.currentBytes){
+          d._elNoSpace=true;
+          d.cancel().catch(console.error);
+        }
+      }catch{}
+    }
+    if(!d._elNoSpace && d.canceled && !d.hasPartialData && !waiting.has(d)){remove(d);return;}
+    if(d.stopped && !paused(d) && (!items.has(d) && d.startTime?.getTime()<opened))return;
     if(!items.has(d)){
-      if(finished(d) && !d.succeeded && !d.error)return;
+      if(!d._elNoSpace && finished(d) && !d.succeeded && !d.error)return;
       items.add(d);
       if(!current)choose(d);
     }
     queue();
   }
-  const view={onDownloadAdded:update,onDownloadChanged:update,onDownloadRemoved:remove};
-  list.addView(view);initial=false;
+  const view={onDownloadAdded:update,onDownloadChanged:update,onDownloadRemoved(d){if(latest===d)latest=null;remove(d);}};
+  await list.addView(view);
+  if(window.closed){list.removeView(view);return;}
+  function reveal(){
+    requestedPulse=false;
+    if(!latest)return;
+    items.add(latest);choose(latest);
+    box?.removeAttribute("data-mini");
+  }
+  bar.addEventListener("el-pulse-open",reveal);
+  if(requestedPulse)reveal();
   window.addEventListener("el-quiet",()=>{
     if(quiet){clearTimeout(clock);clock=0;clearTimeout(hide);hide=0;}
     else if(current || box)queue();
@@ -287,4 +334,4 @@ async function installPulse(){
     list.removeView(view);clearTimeout(clock);clearTimeout(hide);items.clear();
   },{once:true});
 }
-installPulse().catch(console.error);
+window.requestIdleCallback(startPulse,{timeout:600});

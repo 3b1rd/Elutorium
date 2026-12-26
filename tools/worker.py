@@ -1,12 +1,11 @@
 """One private socket, one direct search at a time. No web application."""
-import html
+import time
 import os
 from pathlib import Path
-import secrets
 import socket
 import sys
 import tempfile
-from urllib.parse import urlsplit
+
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT/'sx'), str(ROOT/'runtime/deps')]
@@ -14,7 +13,15 @@ OFFLINE = sys.argv[1:] == ['--offline-test']
 PRIVATE = sys.argv[1:] == ['--private']
 NAMES = ['offline'] if OFFLINE else ['duckduckgo', 'google cse']
 
+LIGHT = os.environ.get("ELUTORIUM_LIGHT") == "1"
+cache = {}
+def failure(message):
+    return ('<section class=offline><h2>Search unavailable</h2><p>'+message+
+            '</p><form method=get><input type=hidden name=q value="@RETRY@">'
+            '<input type=hidden name=search value=1><button>Try again</button></form></section>')
+
 def setup(folder):
+    import secrets
     tempfile.tempdir = folder
     for key in list(os.environ):
         if key.startswith('SEARXNG_'):
@@ -42,7 +49,6 @@ server:
     from searx.search import initialize
     initialize(enable_metrics=False)
     from searx.search import PROCESSORS
-    import time
     deadline = time.monotonic() + 2
     while not all(n in PROCESSORS for n in NAMES):
         if time.monotonic() >= deadline:
@@ -52,15 +58,40 @@ server:
         raise RuntimeError('Unexpected web dependency')
 
 def query(text):
+    if PRIVATE or OFFLINE:
+        return run_query(text)
+    now = time.monotonic()
+    for key in list(cache):
+        if cache[key][0] <= now:
+            del cache[key]
+    if text in cache:
+        return cache[text][1]
+    result = run_query(text)
+    if result.startswith('<article>') and len(result.encode()) <= 98304:
+        if len(cache) >= 3:
+            del cache[next(iter(cache))]
+        cache[text] = (time.monotonic()+20, result)
+    return result
+
+def run_query(text):
+    import html
+    from urllib.parse import urlsplit
     from searx.search import Search
     from searx.search.models import EngineRef, SearchQuery
-    rc = Search(SearchQuery(text, [EngineRef(name, 'general') for name in NAMES])).search()
-    rc.close()
+    groups = [[n] for n in NAMES] if LIGHT else [NAMES]
+    for group in groups:
+        rc = Search(SearchQuery(text, [EngineRef(name, 'general') for name in group])).search()
+        rc.close()
+        if rc.get_ordered_results():
+            break
     if OFFLINE:
         assert len(rc.get_ordered_results()) == 4
         return "ok"
     out = []
-    for result in rc.get_ordered_results():
+    results = rc.get_ordered_results()
+    failed = bool(rc.unresponsive_engines)
+    del rc
+    for result in results:
         # Read only rendered fields from MainResult or LegacyResult.
         url = getattr(result, "url", None) or ''
         try:
@@ -69,15 +100,16 @@ def query(text):
                 continue
         except ValueError:
             continue
-        fields = (parts.hostname, url, getattr(result, "title", None) or url, getattr(result, "content", None) or '')
+        fields = (parts.hostname, url, getattr(result, "title", None) or url, str(getattr(result, "content", None) or '')[:360])
         out.append('<article><small>%s</small><a href="%s">%s</a><p>%s</p></article>' %
                    tuple(html.escape(str(x)) for x in fields))
-    if not out and rc.unresponsive_engines:
-        return '<p>Search providers did not respond or blocked the request.</p>'
+    del results
+    if not out and failed:
+        return failure('Search providers did not respond or blocked the request.')
     return ''.join(out) or '<p>No results found.</p>'
 
 if __name__ == '__main__':
-    with tempfile.TemporaryDirectory(prefix='elutorium-', dir='/dev/shm' if PRIVATE or os.access('/dev/shm', os.W_OK | os.X_OK) else None) as folder:
+    with tempfile.TemporaryDirectory(prefix='elutorium-', dir=os.environ.get('ELUTORIUM_SCRATCH') or ('/dev/shm' if PRIVATE else None)) as folder:
         setup(folder)
         if OFFLINE:
             assert query('sample') == 'ok'
@@ -92,6 +124,6 @@ if __name__ == '__main__':
                     try:
                         packet = query(stream.read(size).decode()).encode()
                     except Exception:
-                        packet = b'<p>Local search failed. Reload to try again.</p>'
+                        packet = failure('The local search service could not answer.').encode()
                     channel.sendall(len(packet).to_bytes(4, 'big') + packet)
                     del packet

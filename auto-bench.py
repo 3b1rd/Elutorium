@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Fedora Linux, Python 3.11+. Run from Elutorium 1.1.7 project root."""
+"""Fedora Linux, Python 3.11+. Run from Elutorium 1.2.0 project root."""
 import socket
 import csv, hashlib, os, platform, shutil, signal, statistics, subprocess as sp
 import tempfile, time, threading, zipfile, struct, re, sys, json, secrets
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from concurrent.futures import ThreadPoolExecutor
+import argparse
 P=Path
 arch=platform.machine()
 def check(ok,msg):
@@ -25,6 +26,33 @@ window.addEventListener("load",async()=>{
   version:Services.appinfo.version,...extra})+"\n");
  const until=async fn=>{for(let i=0;i<80;i++){if(fn())return;await wait(100)}throw Error("Page timeout")};
  const go=async(url,title)=>{openTrustedLinkIn(url,"current");await wait(180);await until(()=>gBrowser.selectedTab.label===title&&!gBrowser.selectedTab.hasAttribute("busy"))};
+ const diag=env("DIAG")==="1", quick=env("QUICK")==="1";
+ function counters(label){
+   if(!diag)return;
+   const values={};
+   try{
+     const mm=Cc["@mozilla.org/memory-reporter-manager;1"].getService(Ci.nsIMemoryReporterManager);
+     for(const key of ["heapAllocated","heapOverheadFraction","JSMainRuntimeGCHeap","storageSQLite","imagesContentUsedUncompressed","residentUnique"]){
+       try{values[key]=mm[key];}catch{}
+     }
+   }catch{}
+   report("counters",{label,values});
+ }
+ async function inspect(label){
+   if(!diag)return;
+   try{
+   const mm=Cc["@mozilla.org/memory-reporter-manager;1"].getService(Ci.nsIMemoryReporterManager);
+   const totals={};
+   const rules=[["extensions",/moz-extension|extension\(/],["sqlite",/sqlite/i],["images",/images|image-cache/],["network",/network|http-cache/],["layout",/layout|style-sets/],["dom",/\/dom[/-]/],["gc",/gc-heap|gc-chunks|gc-committed/],["js",/js-|javascript|script-source/],["allocator",/heap-(?:overhead|unused)/]];
+   const done=new Promise(resolve=>mm.getReports((proc,path,kind,units,n)=>{
+     if(units!==0 || n<0 || !path.startsWith("explicit/"))return;
+     const key=(!proc || proc.startsWith("Main Process")?"parent":"children")+"_"+(rules.find(r=>r[1].test(path))?.[0]||"other");
+     totals[key]=(totals[key]||0)+n;
+   },null,()=>resolve(true),null,true));
+   const complete=await Promise.race([done,wait(2500).then(()=>false)]);
+   report("memory",{label,complete,totals,heap:mm.heapAllocated,overhead:mm.heapOverheadFraction});
+   }catch{report("memory",{label,complete:false,totals:{}});}
+ }
  const sample=async phase=>{report(phase);await wait(1250);report("-")};
  try{
   await wait(1800);
@@ -35,15 +63,23 @@ window.addEventListener("load",async()=>{
   if(env("MODE")==="cold"){
    if(await addon())throw Error("Expected clean profile");
    await wait(3500);await sample("idle");
-   report("search");
+   await inspect("idle");counters("before_query");report("search");
    await go(el?home+"?q=Linux":base+"/results","Linux");
-   await wait(900);report("-");await sample("results");
-   await go(home,"Elutorium");await wait(11300);await sample("home_again");
+   const loaded=performance.now();counters("loaded");await wait(900);counters("loaded_900ms");report("-");await sample("results");
+   counters("results");await inspect("results");
+   if(diag)for(const sec of [5,15,30]){
+     await wait(Math.max(0,loaded+1000*sec-performance.now()));
+     await sample("results_"+sec+"s");await inspect("results_"+sec+"s");
+   }
+   await go(home,"Elutorium");await wait(quick?6500:11300);await sample("home_again");
+   await inspect("home_again");
+   if(!quick){
    const file=Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
    file.initWithPath(env("XPI"));
    const task=await am.getInstallForFile(file);
    await task.install();await wait(5000);
    if(!(await addon())?.isActive)throw Error("uBlock install failed");
+   }
   }else{
    const u=await addon();
    if(!u?.isActive||u.version!=="1.78.2")throw Error("uBlock inactive");
@@ -68,7 +104,11 @@ window.addEventListener("load",async()=>{
     }
     await wait(1800);
    }else await wait(1800);
-   await sample("matched");
+   await sample("matched");await inspect("matched");
+   if(diag){
+     for(const tab of Array.from(gBrowser.tabs))if(!tab.selected)gBrowser.removeTab(tab,{animate:false});
+     await wait(2400);await sample("tabs_closed");await inspect("tabs_closed");
+   }
    if(!u.isActive)throw Error("uBlock disabled");
   }
   report("done");
@@ -94,7 +134,7 @@ def instrument(engine,el):
             if e.filename==target:
                 if el:
                     anchor=b'const age = 5 * 60 * 1000;'
-                    check(b.count(anchor)==1,'Expected 1.1.7 Hibernate timer')
+                    check(b.count(anchor)==1,'Expected 1.2.0 Hibernate timer')
                     b=b.replace(anchor,b'const age = 6000;')
                 b+=JS.encode()
             new.writestr(e,b)
@@ -130,27 +170,59 @@ def monitor(pid):
             if name in ('firefox','firefox-bin'):parent+=pss
     return total,parent,worker,ext,n,write_bytes,cancelled,unreadable
 
+def profile_state(profile):
+    state={}
+    for root,dirs,files in os.walk(profile):
+        for name in files:
+            f=P(root)/name
+            try:
+                st=f.lstat()
+                state[str(f.relative_to(profile))]=(st.st_mtime_ns,st.st_size,st.st_ino)
+            except OSError:pass
+    return state
+
 def run(name,mode,cmd,profile,match):
     print(name,mode,flush=True)
-    env=dict(os.environ,HOME=str(profile),XDG_DATA_HOME=str(profile/'data'),XDG_CACHE_HOME=str(profile/'cache'),XDG_CONFIG_HOME=str(profile/'config'),MOZ_HEADLESS='1',MOZ_HEADLESS_WIDTH='800',MOZ_HEADLESS_HEIGHT='600',EB_PORT=str(port),EB_APP=name,EB_MODE=mode,EB_XPI=str(xpi),EB_KEY=token,EB_MATCH=json.dumps(match))
+    env=dict(os.environ,HOME=str(profile),XDG_DATA_HOME=str(profile/'data'),XDG_CACHE_HOME=str(profile/'cache'),XDG_CONFIG_HOME=str(profile/'config'),MOZ_HEADLESS='1',MOZ_HEADLESS_WIDTH='800',MOZ_HEADLESS_HEIGHT='600',EB_DIAG=str(int(args.diagnostics)),EB_QUICK=str(int(args.quick)),EB_PORT=str(port),EB_APP=name,EB_MODE=mode,EB_XPI=str(xpi),EB_KEY=token,EB_MATCH=json.dumps(match))
     log=tmp/'browser.log'
     with log.open('wb') as out:
         proc=sp.Popen(cmd,env=env,stdout=out,stderr=out,start_new_session=True)
+    audit=profile_state(profile) if args.diagnostics else {}
     start=time.monotonic();phase='-';rows=[];last=[]
     try:
         with log.open(errors='replace') as f:
-            while time.monotonic()-start<70:
+            while time.monotonic()-start<120:
                 for line in f:
                     if not line.startswith(token):continue
-                    m=json.loads(line[len(token):]);phase=m['phase']
-                    check(phase!='failed',m.get('error','Browser error'))
+                    event=json.loads(line[len(token):])
+                    if event["phase"]=="counters":
+                        details.append(dict(event,browser=name,mode=mode,seconds=round(time.monotonic()-start,3)))
+                        continue
+                    m=event
+                    phase=m["phase"]
+                    if phase=='memory':
+                        m.update(browser=name,mode=mode,seconds=round(time.monotonic()-start,3))
+                        details.append(m)
+                        phase='-'
+                        continue
+                    if args.diagnostics and phase!='-':
+                        current=profile_state(profile)
+                        changed={}
+                        for file in current.keys()|audit.keys():
+                            if current.get(file)!=audit.get(file):
+                                group=next((x for x in ('user.js','prefs.js','places.sqlite','cookies.sqlite','sessionstore','storage','cache2','startupCache','extensions','favicons.sqlite') if P(file).name.startswith(x) or x in P(file).parts),'other')
+                                changed[group]=changed.get(group,0)+1
+                        details.append(dict(browser=name,mode=mode,phase=phase,seconds=round(time.monotonic()-start,3),changed_since_previous_marker=changed))
+                        audit=current
+                    check(phase!='failed' ,m.get('error','Browser error'))
                     check(m['fission'] and m['sandbox']>0,'Missing isolation')
                     if phase=='done':
                         proc.wait(timeout=12)
                         check(proc.returncode==0,'Browser exit failed')
                         return last
                     if phase!='-':
-                        print(' ',phase,flush=True);last=m['sleeping']
+                        print(' ',phase,flush=True)
+                        if phase=='matched':last=m['sleeping']
                 if proc.poll() is not None:break
                 if phase!='-':
                     row=monitor(proc.pid)
@@ -186,7 +258,7 @@ class Handler(BaseHTTPRequestHandler):
 def prepare():
     data=P(os.getenv('XDG_DATA_HOME',P.home()/'.local/share'))
     sdk=P(os.getenv('ELUTORIUM_SDK',data/'elutorium-sdk'))/'gecko/153.9.0'/arch
-    rpm=P(f'build/RPMS/{arch}/elutorium-1.1.7-1.{arch}.rpm').resolve()
+    rpm=P(f'build/RPMS/{arch}/elutorium-1.2.0-1.{arch}.rpm').resolve()
     check(rpm.exists(),f'Build the RPM first: bash package.sh {arch} rpm')
     ff=next((x for x in [P('/usr/lib64/firefox'),P('/usr/lib/firefox'),P('/opt/firefox')] if (x/'browser/omni.ja').exists()),None)
     missing=[x for x in ['rpm2cpio','cpio','curl'] if not shutil.which(x)]
@@ -213,11 +285,22 @@ def execute():
     global port,fixture,pages,html,writer,csvfile
     prepare()
     urls=['https://en.wikipedia.org/wiki/Linux','https://www.python.org/','https://www.kernel.org/','https://news.ycombinator.com/','https://www.rust-lang.org/']
-    files=[tmp/f'page{i}.html' for i in range(1,6)]
-    print('Fetching five snapshots and uBlock Origin...',flush=True)
-    with ThreadPoolExecutor(6) as pool:
-        list(pool.map(download,list(zip(urls,files))+[('https://addons.mozilla.org/firefox/downloads/file/5456990/ublock_origin-1.78.2.xpi',xpi)]))
-    check(sha(xpi)=='8e2ab7a53250b3543318fe5bf98c5017333296b5d24d6070add67142818d10fe','Unexpected uBlock XPI checksum')
+    files=[]
+    if not args.quick:
+        cache=P('build/bench-cache').resolve()
+        cache.mkdir(exist_ok=True)
+        files=[cache/f'page{i}.html' for i in range(1,6)]
+        cached=cache/xpi.name
+        pairs=list(zip(urls,files))+[('https://addons.mozilla.org/firefox/downloads/file/5456990/ublock_origin-1.78.2.xpi',cached)]
+        def fetch(pair):
+            url,dest=pair
+            if args.refresh or not dest.is_file() or dest.stat().st_size<=10000:
+                part=tmp/(dest.name+'.part')
+                download((url,part))
+                part.replace(dest)
+        with ThreadPoolExecutor(6) as pool:list(pool.map(fetch,pairs))
+        shutil.copyfile(cached,xpi)
+        check(sha(xpi)=='8e2ab7a53250b3543318fe5bf98c5017333296b5d24d6070add67142818d10fe','Unexpected uBlock XPI checksum')
     fixture=hashlib.sha256(''.join(map(sha,files)).encode()).hexdigest()
     for name,engine in [('Elutorium',app/'engine'),('Firefox',tmp/'ff')]:
         hashes[name]=sha(engine/'libxul.so')
@@ -275,6 +358,7 @@ with tempfile.TemporaryDirectory() as t:
                 (ffprofile/'user.js').write_text(defaults)
                 cmd=[tmp/'ff/firefox','--no-remote','--profile',ffprofile,'about:home']
             run(name,'cold',cmd,profile,[])
+            if args.quick:continue
             probes.clear()
             asleep=run(name,'warm',cmd,profile,match)
             check(probes=={'control'},'Ad blocking probe failed: '+name)
@@ -284,12 +368,25 @@ with tempfile.TemporaryDirectory() as t:
         rows=list(csv.DictReader(f))
     for name in hashes:
         for phase in ('idle','search','results','home_again','ubo_idle','tabs_loaded','same_pause','matched'):
+            if args.quick and phase=='ubo_idle':break
             a=[float(r['pss_MiB']) for r in rows if r['browser']==name and r['phase']==phase]
             check(len(a)>=3,'Insufficient samples: '+phase)
             print(name,phase,round((max if phase=='search' else statistics.median)(a),1),'MiB')
     print('CSV:',path.resolve())
+    if args.diagnostics:
+        output=path.with_suffix('.json')
+        output.write_text(json.dumps(details,indent=2))
+        print('Diagnostics:',output.resolve())
+        if any(d.get('complete') is False for d in details):
+            print('Some memory reports were incomplete. See the JSON file.')
 
 if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--diagnostics',action='store_true')
+    parser.add_argument('--quick',action='store_true')
+    parser.add_argument('--refresh',action='store_true')
+    args=parser.parse_args()
+    details=[dict(version='1.2.0',quick=args.quick,malloc_trial=os.getenv('ELUTORIUM_PYTHON_MALLOC')=='1')]
     check(os.geteuid()!=0,'Run without sudo')
     P('build').mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=P.cwd()/'build',prefix='bench-') as folder:

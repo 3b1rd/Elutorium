@@ -1,12 +1,9 @@
 <p align="center">
-  <strong>Compact Linux browser for cyberdecks and handhelds.</strong>
-</p>
-
-<p align="center">
   <img src="docs/elutorium.svg" width="100%" alt="Elutorium">
 </p>
 
 <p align="center">
+  <a href="https://github.com/3b1rd/Elutorium/releases"><strong>Download</strong></a> ·
   <a href="docs/INSTALL.md"><strong>Install</strong></a> ·
   <a href="docs/SCREENSHOTS.md">Screens</a> ·
   <a href="docs/CONTROLS.md">Controls</a> ·

@@ -3,6 +3,7 @@ window.addEventListener("load", () => {
   const rootURL = Services.prefs.getStringPref("browser.startup.homepage");
   if (!/^http:\/\/127\.0\.0\.1:\d+\/$/.test(rootURL)) return;
   const veil = PrivateBrowsingUtils.isWindowPrivate(window);
+  let privateUndo;
   let sessionEpoch="0";
   let quiet = false;
   const home = veil ? rootURL+"veil/" : rootURL;
@@ -11,6 +12,7 @@ window.addEventListener("load", () => {
     const {enterVeil,leaveVeil} = ChromeUtils.importESModule(
       "resource:///modules/ElutoriumVeil.sys.mjs"
     );
+    privateUndo=ChromeUtils.importESModule("resource:///modules/ElutoriumVeil.sys.mjs").privateUndo;
     const epoch = enterVeil();
     sessionEpoch=epoch;
     window.addEventListener("unload",()=>leaveVeil(rootURL),{once:true});
@@ -55,7 +57,7 @@ window.addEventListener("load", () => {
   const forward = button("forward","Forward (Alt+→)","M4 12h16m-7-7 7 7-7 7",()=>gBrowser.goForward());
   const homeButton = button("home","Home (Alt+Home)","M3 10 12 3l9 7v10h-6v-7H9v7H3Z",()=>openTrustedLinkIn(home,"current"));
   if (!veil) {
-    const current = "1.1.7";
+    const current = "1.2.0";
     const pref = "elutorium.updates.";
     homeButton.setAttribute("aria-description","Right-click to check for updates");
     async function checkUpdates(manual) {
@@ -120,8 +122,38 @@ window.addEventListener("load", () => {
     const uboID = "uBlock0@raymondhill.net";
     const {AddonManager: addons} = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
     const shield = button("ubo","uBlock Origin","M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z",toggleBlocker);
+    shield.setAttribute("aria-description","Right-click for uBlock Origin settings");
+    shield.addEventListener("contextmenu",async event=>{
+      event.preventDefault();
+      event.stopPropagation();
+      if(!event.isTrusted || shield.disabled)return;
+      try {
+        const addon=await addons.getAddonByID(uboID);
+        if(window.closed || shield.disabled)return;
+        if(!addon?.isActive){
+          Services.prompt.alert(window,"uBlock Origin",addon ?
+            "Left-click the shield to enable uBlock Origin first." :
+            "Left-click the shield to install uBlock Origin first.");
+          return;
+        }
+        const policy=WebExtensionPolicy.getByID(uboID);
+        if(!policy)throw Error("Extension is not ready");
+        const root=policy.getURL("/");
+        const url=addon.optionsURL || policy.getURL("/dashboard.html");
+        if(!url.startsWith(root))throw Error("Unexpected options URL");
+        const page=url.split(/[?#]/)[0];
+        const existing=gBrowser.visibleTabs.find(tab=>!tab.closing &&
+          tab.linkedBrowser?.currentURI?.spec.split(/[?#]/)[0]===page);
+        if(existing)gBrowser.selectedTab=existing;
+        else openTrustedLinkIn(url,"tab",{inBackground:false});
+      } catch(error) {
+        console.error("uBlock Origin settings",error);
+        if(!window.closed)Services.prompt.alert(window,"uBlock Origin","Could not open settings. Try again.");
+      }
+    });
     function paintBlocker(addon, error=false) {
       const active = !!addon?.isActive;
+      if(shield.getAttribute("aria-pressed")===String(active) && shield.hasAttribute("data-error")===error)return;
       shield.setAttribute("aria-pressed", String(active));
       shield.toggleAttribute("data-error",error);
       shield.setAttribute("aria-label", "uBlock Origin " + (error ? "unavailable, retry" : active ? "on" : "off"));
@@ -173,7 +205,10 @@ window.addEventListener("load", () => {
       onUninstalled(a) { if (a.id === uboID) paintBlocker(null); }};
     addons.addAddonListener(events);
     window.addEventListener("unload",()=>addons.removeAddonListener(events),{once:true});
-    addons.getAddonByID(uboID).then(a=>paintBlocker(a),()=>paintBlocker(null,true));
+    window.requestIdleCallback(()=>{
+      if(!window.closed && !shield.disabled)
+        addons.getAddonByID(uboID).then(a=>paintBlocker(a),()=>paintBlocker(null,true));
+    },{timeout:500});
     // No query, URL or typed character leaves the browser during warmup.
     let warmAt = -Infinity, pendingWarm;
     function cancelWarm() { clearTimeout(pendingWarm); pendingWarm=0; }
@@ -200,8 +235,100 @@ window.addEventListener("load", () => {
   }
   document.getElementById("navigator-toolbox").append(bar);
   // Suppress provider-specific commands and always use this window's search route.
+  // Focus mode keeps identity visible on origin changes and security warnings.
+  let focusOrigin=null, finder=null, field, count, findTimer;
+  function origin(){
+    const uri=gBrowser.currentURI;
+    return ["https","http"].includes(uri.scheme)?uri.prePath:null;
+  }
+  function focusMode(on){
+    const url=gBrowser.currentURI.spec;
+    focusOrigin=on && (url.startsWith(home) || !identity.hasAttribute("data-warning"))?origin():null;
+    bar.toggleAttribute("data-focus",!!focusOrigin);
+    if(focusOrigin)gBrowser.selectedBrowser.focus();
+  }
+  function checkOrigin(){
+    if(focusOrigin && (origin()!==focusOrigin || (identity.hasAttribute("data-warning") && !gBrowser.currentURI.spec.startsWith(home)) ||
+        gBrowser.selectedBrowser.documentURI?.spec.startsWith("about:")))focusMode(false);
+  }
+  bar.addEventListener("dblclick",e=>{
+    if(e.isTrusted && e.target===bar)focusMode(!focusOrigin);
+  });
+  const resultListener={
+    onHighlightFinished(){},onCurrentSelection(){},
+    onFindResult(){if(finder && field.value)finder.requestMatchesCount(field.value);},
+    onMatchesCountResult(r){
+      if(finder && r.searchString===field.value)
+        count.textContent=r.current+"/"+(r.total<0?r.limit+"+":r.total);
+    }
+  };
+  function closeFind(){
+    if(!finder)return;
+    clearTimeout(findTimer);
+    const old=finder;finder=null;
+    bar.removeAttribute("data-find");
+    field.value=count.textContent="";
+    old.removeResultListener(resultListener);
+    try{old.removeSelection(false);}catch{}
+  }
+  function openFind(){
+    bar.dispatchEvent(new Event("el-location"));
+    if(!field){
+      field=make("input");field.id="el-find";field.placeholder="Find in page";
+      field.setAttribute("aria-label","Find in page");field.autocomplete="off";
+      count=make("span");count.id="el-count";count.setAttribute("role","status");
+      bar.append(field,count);
+      field.addEventListener("input",()=>{
+        clearTimeout(findTimer);count.textContent="";
+        if(!field.value){finder?.removeSelection(false);return;}
+        findTimer=setTimeout(()=>{findTimer=0;finder?.fastFind(field.value,false,false);},100);
+      });
+      field.addEventListener("keydown",e=>{
+        if(e.isComposing)return;
+        if(e.key==="Escape"){closeFind();gBrowser.selectedBrowser.focus();}
+        else if(e.key==="Enter" && field.value){
+          if(findTimer){clearTimeout(findTimer);findTimer=0;finder.fastFind(field.value,false,false);}
+          else finder.findAgain(field.value,e.shiftKey,false,false);
+        }else return;
+        e.preventDefault();e.stopPropagation();
+      });
+      field.addEventListener("blur",closeFind);
+    }
+    finder=gBrowser.selectedBrowser.finder;
+    finder.addResultListener(resultListener);
+    bar.setAttribute("data-find","");
+    field.focus();field.select();
+  }
+  bar.addEventListener("el-location",closeFind);
+  bar.addEventListener("el-find",openFind);
+  gBrowser.tabContainer.addEventListener("TabSelect",()=>{closeFind();focusMode(false);});
+  window.addEventListener("keydown",e=>{
+    if(!e.isTrusted || e.isComposing || !e.ctrlKey || e.altKey || e.metaKey)return;
+    if(e.code==="KeyF" && !e.shiftKey)openFind();
+    else if(e.code==="KeyM" && e.shiftKey){if(!e.repeat)focusMode(!focusOrigin);}
+    else return;
+    e.preventDefault();e.stopImmediatePropagation();
+  },true);
   const menu = document.getElementById("contentAreaContextMenu");
   if (menu) {
+    function cleanLink(raw){
+      if(!/^https?:\/\//i.test(raw))return "";
+      const [base,...fragment]=raw.split("#");
+      const q=base.indexOf("?");
+      if(q<0)return "";
+      const parts=base.slice(q+1).split("&");
+      const kept=parts.filter(pair=>!/^(utm_[a-z0-9_]+|fbclid|gclid|msclkid|dclid|mc_cid|mc_eid|yclid)$/i.test(pair.split("=")[0]));
+      if(kept.length===parts.length)return "";
+      return base.slice(0,q)+(kept.length?"?"+kept.join("&"):"")+(fragment.length?"#"+fragment.join("#"):"");
+    }
+    const clean=document.createXULElement("menuitem");
+    clean.setAttribute("label","Copy clean link");
+    clean.hidden=true;
+    clean.addEventListener("command",()=>{
+      const url=cleanLink(gContextMenu?.linkURL);
+      if(url)Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(url);
+    });
+    menu.insertBefore(clean,document.getElementById("context-copylink"));
     const item = document.createXULElement("menuitem");
     item.id = "el-search-selection";
     item.setAttribute("label", veil ? "Search in Veil" : "Search in Elutorium");
@@ -231,6 +358,7 @@ window.addEventListener("load", () => {
         if (original) original.hidden = true;
       }
       const ctx = gContextMenu;
+      clean.hidden=!ctx?.onLink || !cleanLink(ctx.linkURL);
       // Only suppress commands. Gecko owns availability and disabled states.
       menu.toggleAttribute("el-edit",!!(ctx?.onEditable || ctx?.onTextInput));
       menu.toggleAttribute("el-copy",!!ctx?.isTextSelected && !ctx.onPassword);
@@ -284,12 +412,32 @@ window.addEventListener("load", () => {
   let lastTrim = -Infinity;
   let startupTrim = true;
   let sawResults = false;
+  let resultTimer=0, lastResultTrim=-Infinity;
+  function resultCleanup(){
+    clearTimeout(resultTimer);
+    if(!gBrowser.currentURI.spec.startsWith(home+"?") || quiet)return;
+    const url=gBrowser.currentURI.spec;
+    async function check(second){
+      if(!canTrim() || quiet || url!==gBrowser.currentURI.spec || performance.now()-lastResultTrim<60000)return;
+      try{
+        const running=await (await control("worker-status")).text();
+        if(running==="1"){
+          if(!second)resultTimer=setTimeout(()=>check(true),16000);
+          return;
+        }
+        if(running!=="0" || !canTrim() || quiet || url!==gBrowser.currentURI.spec)return;
+        lastResultTrim=performance.now();
+        Services.obs.notifyObservers(null,"memory-pressure","heap-minimize");
+      }catch{}
+    }
+    resultTimer=setTimeout(()=>check(false),veil?11500:6300);
+  }
   function localPage() {
     const uri = gBrowser.currentURI.spec;
     return uri === home || uri.startsWith(home+"?q=");
   }
   function canTrim() {
-    return gBrowser.tabs.length === 1 && localPage() &&
+    return !quiet && !bar.hasAttribute("data-find") && gBrowser.tabs.length === 1 && localPage() &&
       !gBrowser.selectedTab.hasAttribute("busy") && document.activeElement !== input &&
       !bar.hasAttribute("data-reel") && !window.closed;
   }
@@ -313,18 +461,18 @@ window.addEventListener("load", () => {
         }
         Services.obs.notifyObservers(null,"memory-pressure","heap-minimize");
       });
-    }, startupTrim ? 4000 : 16000);
+    }, startupTrim ? 4000 : 6000);
   }
   function cancelTrim() {
-    clearTimeout(trimTimer);
+    clearTimeout(trimTimer);clearTimeout(resultTimer);
     if (trimIdle) window.cancelIdleCallback(trimIdle);
   }
   window.addEventListener("keydown",cancelTrim,true);
   window.addEventListener("pointerdown",cancelTrim,true);
   window.addEventListener("unload",cancelTrim,{once:true});
   scheduleTrim();
-  const listener = {onSecurityChange:refresh,onLocationChange(){ refresh(); scheduleTrim(); },onStateChange(browser,request,flags) {
-    if(flags & Ci.nsIWebProgressListener.STATE_STOP) refresh();
+  const listener = {onSecurityChange(){refresh();checkOrigin();},onLocationChange(){closeFind();refresh();checkOrigin();scheduleTrim();},onStateChange(browser,request,flags) {
+    if(flags & Ci.nsIWebProgressListener.STATE_STOP && flags & Ci.nsIWebProgressListener.STATE_IS_WINDOW){refresh();checkOrigin();scheduleTrim();resultCleanup();}
   }};
   gBrowser.addProgressListener(listener);
   // Pulse slot

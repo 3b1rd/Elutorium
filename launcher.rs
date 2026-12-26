@@ -42,21 +42,59 @@ fn tab_delay_boundaries() {
 
 fn normal_idle(previous: &mut Option<std::time::Instant>, now: std::time::Instant) -> Duration {
     let repeated = previous.replace(now).is_some_and(|last| now.duration_since(last) < Duration::from_secs(30));
-    Duration::from_secs(if repeated {20} else {12})
+    Duration::from_secs(if repeated {20} else {5})
 }
 const LIMIT: usize = 8192;
 // Epoch zero belongs to ordinary browsing. Closing Veil interrupts even a
 // blocked worker read. An older close cannot interrupt a newer window group.
 static PRIVATE_SOCKET: std::sync::Mutex<Option<(u64, UnixStream)>> = std::sync::Mutex::new(None);
+static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static CLOSED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 use std::sync::atomic::Ordering::SeqCst;
+// Scoped to one HTTP request. A closed tab cannot cancel another tab's search.
+#[derive(Default)]
+struct Ticket {
+    canceled: std::sync::atomic::AtomicBool,
+    active: std::sync::Mutex<Option<UnixStream>>,
+}
+impl Ticket {
+    fn cancel(&self) {
+        self.canceled.store(true, SeqCst);
+        if let Some(socket) = self.active.lock().unwrap().take() {
+            let _ = socket.shutdown(std::net::Shutdown::Both);
+        }
+    }
+}
+
+struct Scratch(PathBuf);
+impl Scratch {
+    fn create(private: bool) -> io::Result<Self> {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let base = if private || Path::new("/dev/shm").is_dir() {
+            PathBuf::from("/dev/shm")
+        } else { env::temp_dir() };
+        for _ in 0..64 {
+            let path=base.join(format!("elutorium-{}-{}",std::process::id(),NEXT.fetch_add(1,SeqCst)));
+            match fs::create_dir(&path) {
+                Ok(()) => return Ok(Self(path)),
+                Err(e) if e.kind()==io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        Err(io::Error::other("No free search directory"))
+    }
+}
+impl Drop for Scratch {
+    fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+}
+
 enum Job {
     Close(u64),
     Warm,
     Cool(u64),
-    Query { text: String, epoch: u64, reply: SyncSender<String> },
+    Query { text: String, epoch: u64, ticket: std::sync::Arc<Ticket>, reply: SyncSender<String> },
 }
-struct Worker { child: Child, socket: UnixStream }
+struct Worker { child: Child, socket: UnixStream, scratch: Option<Scratch>, epoch: u64 }
 
 impl Worker {
     fn start(dir: &Path, epoch: u64) -> io::Result<Self> {
@@ -70,16 +108,30 @@ impl Worker {
         } else if Path::new("/dev/shm").is_dir() {
             cmd.env("TMPDIR", "/dev/shm");
         }
-        cmd.arg("-ISB").arg(dir.join("tools/worker.py"));
+        let scratch=Scratch::create(epoch!=0).map(Some).or_else(|e| if epoch==0 {Ok(None)} else {Err(e)})?;
+        if let Some(dir)=&scratch {cmd.env("ELUTORIUM_SCRATCH",&dir.0);}
+        else {cmd.env_remove("ELUTORIUM_SCRATCH");}
+        if available_mib().is_some_and(|m| m<512) {cmd.env("ELUTORIUM_LIGHT","1");}
+        // -I ignores PYTHONMALLOC. Keep isolated import paths in the opt-in allocator trial.
+        if env::var("ELUTORIUM_PYTHON_MALLOC").as_deref()==Ok("1") {
+            for (key,_) in env::vars_os() {
+                if key.to_string_lossy().starts_with("PYTHON") { cmd.env_remove(key); }
+            }
+            cmd.env("PYTHONMALLOC","malloc").arg("-sSBP");
+        } else { cmd.arg("-ISB"); }
+        cmd.arg(dir.join("tools/worker.py"));
         if epoch != 0 {
-            let mut active = PRIVATE_SOCKET.lock().unwrap();
-            if epoch <= CLOSED.load(SeqCst) { return Err(io::Error::other("Closed private session")); }
-            *active = Some((epoch, socket.try_clone()?));
             cmd.arg("--private").stdout(Stdio::null()).stderr(Stdio::null());
         }
+        let mut active = if epoch!=0 {Some(PRIVATE_SOCKET.lock().unwrap())} else {None};
+        if epoch!=0 && epoch<=CLOSED.load(SeqCst) {return Err(io::Error::other("Closed private session"));}
+        let control=if epoch!=0 {Some(socket.try_clone()?)}else{None};
         let child = cmd
             .stdin(Stdio::from(OwnedFd::from(other))).spawn()?;
-        let mut worker = Self { child, socket };
+        if let Some(slot)=active.as_mut() { **slot=Some((epoch,control.unwrap())); }
+        drop(active);
+        RUNNING.store(true,SeqCst);
+        let mut worker = Self { child, socket, scratch, epoch };
         let mut ready = [0];
         worker.socket.read_exact(&mut ready)?;
         if ready != *b"R" { return Err(io::Error::other("Search initialization failed")); }
@@ -103,14 +155,17 @@ impl Worker {
 }
 impl Drop for Worker {
     fn drop(&mut self) {
-        PRIVATE_SOCKET.lock().unwrap().take();
+
         let _ = self.socket.shutdown(std::net::Shutdown::Both);
         for _ in 0..20 {
-            if let Ok(Some(_)) = self.child.try_wait() { return; }
+            if let Ok(Some(_)) = self.child.try_wait() { break; }
             thread::sleep(Duration::from_millis(25));
         }
         let _ = self.child.kill();
         let _ = self.child.wait();
+        drop(self.scratch.take());
+        RUNNING.store(false,SeqCst);
+        if self.epoch!=0 { PRIVATE_SOCKET.lock().unwrap().take(); }
     }
 }
 
@@ -148,18 +203,30 @@ fn search(dir: PathBuf, rx: mpsc::Receiver<Job>) {
                     expires = expires.max(std::time::Instant::now() + Duration::from_secs(8));
                 }
             }
-            Job::Query {text, epoch:id, reply} => {
+            Job::Query {text, epoch:id, ticket, reply} => {
+                if ticket.canceled.load(SeqCst) { continue; }
                 if id != 0 && id <= CLOSED.load(SeqCst) { continue; }
                 if epoch != id { drop(worker.take()); epoch = id; }
                 if worker.is_none() { worker = Worker::start(&dir, id).ok(); }
                 let started = std::time::Instant::now();
+                {
+                    let mut active=ticket.active.lock().unwrap();
+                    if ticket.canceled.load(SeqCst) { continue; }
+                    *active=worker.as_ref().and_then(|w| w.socket.try_clone().ok());
+                }
                 let result = worker.as_mut().and_then(|w| w.query(&text).ok());
+                ticket.active.lock().unwrap().take();
                 if id == 0 && trace_search() {
                     eprintln!("Elutorium worker query {} ms", started.elapsed().as_millis());
                 }
                 if let Some(body) = result {
                     expires = std::time::Instant::now() +
-                        if id == 0 { normal_idle(&mut previous, std::time::Instant::now()) } else { Duration::from_secs(10) };
+                        match (id,available_mib()) {
+                            (0,Some(0..=511)) => Duration::from_secs(3),
+                            (0,Some(512..=1023)) => Duration::from_secs(5),
+                            (0,_) => normal_idle(&mut previous, std::time::Instant::now()),
+                            _ => Duration::from_secs(10),
+                        };
                     let _ = reply.send(body);
                 } else { worker = None; }
             }
@@ -252,9 +319,16 @@ fn serve(mut conn: TcpStream, host: &str, ui: &Path, jobs: &SyncSender<Job>) -> 
             if *id == close { let _ = socket.shutdown(std::net::Shutdown::Both); }
         }
         let _ = jobs.try_send(Job::Close(close));
+        if PRIVATE_SOCKET.lock().unwrap().as_ref().is_some_and(|(id,_)| *id==close) {
+            return write!(conn, "HTTP/1.1 202 Accepted\r\nConnection: close\r\n\r\n");
+        }
         return write!(conn, "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
     }
     let private = page == "/veil/" || epoch != 0;
+    if valid && warm && page == "/worker-status" {
+        let active=u8::from(RUNNING.load(SeqCst));
+        return write!(conn,"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{active}");
+    }
     if valid && warm && page == "/budget" {
         let age = tab_delay(available_mib());
         return write!(conn, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{age}");
@@ -291,13 +365,32 @@ fn serve(mut conn: TcpStream, host: &str, ui: &Path, jobs: &SyncSender<Job>) -> 
         }
         let sent = std::time::Instant::now();
         let (reply, result) = mpsc::sync_channel(1);
-        let content = jobs.try_send(Job::Query { text:q.to_owned(), epoch, reply }).ok()
-            .and_then(|_| result.recv_timeout(Duration::from_secs(65)).ok())
-            .unwrap_or_else(|| "<p>Search unavailable. Try again.</p>".into());
+        let ticket=std::sync::Arc::new(Ticket::default());
+        let job=Job::Query { text:q.to_owned(), epoch, reply, ticket:ticket.clone() };
+        let response=if jobs.try_send(job).is_err(){None}else{
+            conn.set_read_timeout(Some(Duration::from_millis(2)))?;
+            loop {
+                match result.recv_timeout(Duration::from_millis(180)) {
+                    Ok(body)=>break Some(body),
+                    Err(RecvTimeoutError::Disconnected)=>break None,
+                    Err(RecvTimeoutError::Timeout)=>{}
+                }
+                if sent.elapsed()>=Duration::from_secs(65) {ticket.cancel();break None;}
+                match conn.peek(&mut [0u8;1]) {
+                    Err(e) if matches!(e.kind(),io::ErrorKind::TimedOut|io::ErrorKind::WouldBlock|io::ErrorKind::Interrupted)=>{},
+                    Ok(n) if n>0=>{},
+                    _=>{ticket.cancel();return Ok(());}
+                }
+            }
+        };
+        let content=response.unwrap_or_else(|| "<section class=offline><h2>Search unavailable</h2><p>The local search service could not answer.</p><form method=get><input type=hidden name=q value=\"@RETRY@\"><input type=hidden name=search value=1><button>Try again</button></form></section>".into());
         if !private && trace_search() {
             eprintln!("Elutorium search total {} ms", sent.elapsed().as_millis());
         }
         let safe = q.replace('&',"&amp;").replace('<',"&lt;").replace('>',"&gt;").replace('"',"&quot;");
+        let content = if content.starts_with("<section class=offline>") {
+            content.replace("@RETRY@", &safe)
+        } else { content };
         let template = fs::read_to_string(ui.join(if private {"veil-results.html"} else {"results.html"}))?;
         let (before,after) = template.split_once("@BODY@").ok_or(io::Error::other("Invalid template"))?;
         let prefix = before.replace("@QUERY@", &safe);
@@ -350,9 +443,22 @@ fn run() -> io::Result<()> {
     let home = format!("http://{addr}/");
     let prefs = fs::read_to_string(ui.join("defaults.js"))?
         + &format!("user_pref(\"browser.startup.homepage\", \"{home}\");\n");
+    let budget=available_mib().unwrap_or(4096);
+    let (images,http)=match budget {0..=511=>(4096,1024),512..=1023=>(8192,2048),1024..=2048=>(12288,3072),_=>(16384,4096)};
+    let restore=env::var("ELUTORIUM_RESTORE").as_deref()==Ok("1");
+    let prefs=prefs+&format!("user_pref(\"image.mem.surfacecache.max_size_kb\", {images});\nuser_pref(\"browser.cache.memory.capacity\", {http});\nuser_pref(\"browser.sessionstore.resume_from_crash\", {restore});\n");
     changed(profile.join("user.js"), &prefs)?;
     let mut browser = Command::new(dir.join("engine/firefox"));
-    browser.args(["--name","elutorium","--no-remote","--profile"]).arg(profile).arg(home);
+    if budget>1024 {
+        if let Some(runtime)=env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).filter(|p|p.is_absolute()) {
+            let cache=runtime.join("elutorium-cache");
+            let ram=fs::read_to_string("/proc/self/mountinfo").unwrap_or_default().lines().any(|line|
+                line.contains(" - tmpfs ") && line.split_whitespace().nth(4)==runtime.to_str());
+            if ram && fs::create_dir_all(&cache).is_ok() { browser.env("XDG_CACHE_HOME",cache); }
+        }
+    }
+    browser.args(["--name","elutorium","--no-remote","--profile"]).arg(profile);
+    if !restore {browser.arg(home);}
     let revision = fs::read_to_string(ui.join("toolbar.sha256"))?;
     let marker = root.join("toolbar.sha256");
     if !new_profile && fs::read_to_string(&marker).ok().as_ref() != Some(&revision) {
@@ -377,6 +483,10 @@ fn run() -> io::Result<()> {
         }
     });
     let status = child.wait()?;
+    CLOSED.store(u64::MAX, SeqCst);
+    if let Some((_,socket))=PRIVATE_SOCKET.lock().unwrap().as_ref() {
+        let _=socket.shutdown(std::net::Shutdown::Both);
+    }
     let _ = stop.send(());
     let _ = TcpStream::connect(addr);
     for _ in 0..40 {
@@ -423,7 +533,7 @@ fn routes() {
 fn normal_search_bursts() {
     let mut last = None;
     let now = std::time::Instant::now();
-    for (offset, idle) in [(0,12),(8,20),(38,12)] {
+    for (offset, idle) in [(0,5),(8,20),(38,5)] {
         assert_eq!(normal_idle(&mut last,now+Duration::from_secs(offset)),Duration::from_secs(idle));
     }
 }

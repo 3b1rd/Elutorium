@@ -9,7 +9,7 @@ const env={
   gBrowser:{tabContainer:{addEventListener:(k,f)=>hooks[k]=f},addTab:(url,opts)=>{
     opened.push(url);assert.equal(opts.triggeringPrincipal.privateBrowsingId,1);return {};
   }},
-  Services:{scriptSecurityManager:{createNullPrincipal:x=>x}},URL,veil:true,
+  Services:{scriptSecurityManager:{createNullPrincipal:x=>x}},URL,veil:true,privateUndo:[],
   hold:(_,fn)=>hooks.hold=fn
 };
 vm.runInNewContext(code.slice(code.indexOf("function installUndo"),code.indexOf("// Recognize")),env);
@@ -22,7 +22,7 @@ hooks.hold();
 for(let i=0;i<6;i++)hooks["el-undo"]();
 assert.deepEqual(opened,[5,4,3,2,1].map(n=>"https://example.org/"+n));
 hooks.TabClose({target:{linkedBrowser:{currentURI:{spec:"https://site.invalid/"}}}});
-hooks.unload();hooks.hold();assert.equal(opened.length,5);
+hooks.unload();assert.equal(env.privateUndo.length,1);env.privateUndo.length=0;hooks.hold();assert.equal(opened.length,5);
 const touch={addEventListener:(k,f)=>hooks[k]=f};
 Object.assign(env,{performance:{now:()=>1},innerWidth:320});
 Object.assign(env.gBrowser,{selectedBrowser:{canGoBack:true,canGoForward:true},

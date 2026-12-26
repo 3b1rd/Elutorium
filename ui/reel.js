@@ -38,6 +38,13 @@ function installReel() {
   });
   installUndo(create,exit);
   // A single deadline per window. Do not keep closed tabs alive.
+  const protectedTabs=new WeakSet(), awakeUntil=new WeakMap();
+  hold(sleep,()=>{
+    if(!candidate || parking)return;
+    if(protectedTabs.has(candidate))protectedTabs.delete(candidate);
+    else protectedTabs.add(candidate);
+    show();schedule();
+  });
   const due = new WeakMap();
   let timer, closed = false;
   const age = 5 * 60 * 1000;
@@ -62,7 +69,7 @@ function installReel() {
     },1800);
   }
   function available(t) {
-    return t && t.isConnected && !t.selected && !t.closing && !t.pinned &&
+    return t && !protectedTabs.has(t) && t.isConnected && !t.selected && !t.closing && !t.pinned &&
       !["busy","pending","soundplaying","sharing","undiscardable","pictureinpicture","activemedia-blocked"]
         .some(a=>t.hasAttribute(a)) && t.linkedBrowser?.isRemoteBrowser &&
       /^https?:/.test(t.linkedBrowser.currentURI.spec) && !t.linkedBrowser.hasBeforeUnload;
@@ -112,12 +119,12 @@ function installReel() {
     let next = Infinity;
     const now = performance.now();
     for (const t of tabs()) {
-      if (t.selected || t.hasAttribute("pending") || t.closing || t.pinned) {
+      if (protectedTabs.has(t) || t.selected || t.hasAttribute("pending") || t.closing || t.pinned) {
         due.delete(t);
         continue;
       }
       if (!due.has(t)) due.set(t,now);
-      next = Math.min(next,due.get(t)+delay);
+      next = Math.min(next,Math.max(due.get(t)+delay,awakeUntil.get(t)||0));
     }
     if (Number.isFinite(next)) {
       void budget();
@@ -133,9 +140,17 @@ function installReel() {
     const now = performance.now();
     let oldest;
     for (const t of tabs()) {
-      if (!due.has(t) || (!pressure && due.get(t)+delay>now)) continue;
+      if ((awakeUntil.get(t)||0)>now || !due.has(t) || (!pressure && due.get(t)+delay>now)) continue;
       if (!available(t)) { due.set(t,now); continue; }
-      if (!oldest || due.get(t)<due.get(oldest)) oldest=t;
+      if (!oldest || t.lastAccessed<oldest.lastAccessed) oldest=t;
+    }
+    if(pressure && oldest && !quiet){
+      due.set(oldest,now);
+      const extra=tabs().filter(t=>t!==oldest && available(t) && due.has(t) &&
+        (awakeUntil.get(t)||0)<=now).sort((a,b)=>a.lastAccessed-b.lastAccessed)[0];
+      await park(oldest,true);
+      if(extra && !closed && available(extra)){due.set(extra,now);await park(extra,true);}
+      schedule();return;
     }
     if (oldest) {
       due.set(oldest,now);
@@ -175,7 +190,9 @@ function installReel() {
     }
     const action = gBrowser.tabs.length === 1 ? "Close window (last tab)" : "Close highlighted tab";
     if (close.getAttribute("aria-label") !== action) close.setAttribute("aria-label",action);
-    sleep.disabled = parking || !available(t);
+    sleep.disabled = parking || (!protectedTabs.has(t) && !available(t));
+    sleep.toggleAttribute("data-protected",protectedTabs.has(t));
+    sleep.setAttribute("aria-label",protectedTabs.has(t)?"Hold to allow Hibernate":"Unload tab or hold to protect");
   }
   function exit() {
     candidate = null;
@@ -225,7 +242,28 @@ function installReel() {
       }
     },true);
   }
+  let selected=gBrowser.selectedTab, prior, sweeping=false;
+  async function sweep(){
+    if(sweeping || parking)return;
+    sweeping=true;
+    try{
+      for(const tab of [...tabs()]){
+        if(closed)break;
+        if(available(tab))await park(tab,true);
+      }
+    }finally{sweeping=false;schedule();}
+  }
   window.addEventListener("keydown",e=>{
+    if(!e.isTrusted || e.isComposing || e.metaKey)return;
+    let action;
+    if(e.altKey && !e.ctrlKey && !e.shiftKey && /^Digit[1-9]$/.test(e.code)){
+      action=()=>{const t=tabs()[Number(e.code.slice(-1))-1];if(t){candidate=t;commit();}};
+    }else if(!e.altKey && e.ctrlKey && e.shiftKey){
+      if(e.code==="KeyH")action=sweep;
+      if(e.code==="Space")action=()=>{if(tabs().includes(prior)){candidate=prior;commit();}};
+      if(e.code==="KeyY")action=()=>bar.dispatchEvent(new Event("el-pulse-open"));
+    }
+    if(action){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)action();return;}
     if (e.isComposing || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (e.altKey && e.code==="KeyT") candidate ? exit() : browse(0);
     else if (!candidate || e.altKey) return;
@@ -234,7 +272,8 @@ function installReel() {
     else if (e.key==="Delete" && !e.repeat) close.click();
     else if (e.code==="KeyS" && !e.repeat) sleep.click();
     else if (e.code==="KeyN" && !e.repeat) create.click();
-    else if (e.code==="KeyP" && !e.repeat && !veil) eclipse.click();
+    else if (e.code==="KeyP" && !e.repeat) eclipse.click();
+    else if (e.key==="Enter" && e.target===pick) commit();
     else if (e.key==="Escape") exit();
     else if (e.key==="ArrowLeft") browse(-1);
     else if (e.key==="ArrowRight") browse(1);
@@ -247,7 +286,16 @@ function installReel() {
   },true);
   bar.addEventListener("el-location",()=>{ if (candidate) exit(); });
   const container = gBrowser.tabContainer;
+  container.addEventListener("SSTabRestored",e=>{
+    awakeUntil.set(e.target,performance.now()+30000);
+    schedule();
+  });
+  container.addEventListener("TabClose",e=>{
+    if(prior===e.target)prior=null;
+    if(!e.target.hasAttribute("pending"))afterPark();
+  });
   container.addEventListener("TabSelect",()=>{
+    if(selected!==gBrowser.selectedTab){prior=selected?.closing?null:selected;selected=gBrowser.selectedTab;}
     candidate=null;
     schedule();
     input.blur();

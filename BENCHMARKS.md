@@ -1,4 +1,47 @@
 # Elutorium benchmarks
+ 
+## 1.2.0 · Drift diagnostics
+
+On Fedora x86_64, use the existing SDK. Run from the source directory.
+
+```bash
+bash package.sh x86_64 rpm
+python3 auto-bench.py --diagnostics
+```
+
+Share the matching **elutorium-bench-*.csv** and **.json** files from the project root. The test extracts the RPM into a disposable directory and instruments copies of both browsers. It uses local provider responses. The standard run includes five page snapshots and a pinned uBlock Origin download, cached in build/bench-cache. Use --refresh to replace them.
+
+- `python3 auto-bench.py --quick` runs the cold search comparison only.
+- `python3 auto-bench.py --quick --diagnostics` adds the diagnostic checkpoints to the cold pass.
+- `ELUTORIUM_PYTHON_MALLOC=1 python3 auto-bench.py --quick --diagnostics` repeats that pass with the malloc experiment in the Elutorium worker.
+
+The JSON also records parent heap, JS GC heap, SQLite and image counters when available before the query, at load, 900 ms later and after the results sample. Diagnostic runs hold the results page for samples starting roughly 5, 15 and 30 seconds after loading. The full pass also samples after closing the background tabs. JSON groups anonymized explicit Gecko byte reports by parent and children using first-match path rules. Extension memory may fall under JS or DOM when the report lacks an extension label. Missing groups are unclassified or unreported. The heap field is parent allocated bytes and overhead uses Gecko percentage units (100 = 1%). Incomplete reports are marked. These values overlap PSS and must not be added to it.
+
+File groups count metadata changes between markers, including SQLite sidecars and preference files. They cannot detect every transient file or measure physical storage wear. Inspect write_bytes alongside process exits. Diagnostics add overhead and change timing. Compare like modes. The earlier numbers below belong to development builds.
+
+
+## 1.1.8 · Feather vs Firefox 162.0.2
+
+**Five loaded tabs with uBlock Origin 1.78.2 used 387.8 MiB less PSS in Elutorium.** After unloading the same four tabs in both browsers, the difference was 467.0 MiB.
+
+[Raw CSV](bench/linux-118.csv) · [Run the comparison on Fedora](#run-the-comparison-on-fedora)
+
+| Scenario | Elutorium (MiB) | Firefox (MiB) | Lower PSS |
+| --- | ---: | ---: | ---: |
+| Idle | 300.6 | 604.4 | 50.3% |
+| Search peak | 385.2 | 640.1 | 39.8% |
+| Results | 421.0 | 699.9 | 39.9% |
+| Back home | 308.4 | 650.1 | 52.6% |
+| Idle with uBlock | 385.5 | 890.0 | 56.7% |
+| Five loaded tabs | 541.0 | 928.8 | 41.8% |
+| Same pause, different tab states | 398.1 | 877.6 | 54.6% |
+| Four tabs unloaded in both | 397.7 | 864.7 | 54.0% |
+
+One x86_64 run with Gecko 153.9.0 and Firefox 162.0.2. Values are median process-tree PSS except for the sampled search peak. Site isolation was enabled and the sandbox level was 6 throughout. The cold pass used one Elutorium tab and two Firefox tabs. Elutorium queried SearXNG fixtures while Firefox displayed prepared HTML. The warm pass used uBlock in both browsers. The harness shortened Hibernate to six seconds. At the same pause only Elutorium had unloaded tabs. Firefox then unloaded the same four manually.
+
+Compared with the 1.1.7 run, Elutorium used 65.4 MiB less after returning home, but 16.9 MiB more during search and 34.6 MiB more on results. Snapshot hashes differed between runs. Repeated trials would be needed to attribute these changes to Feather.
+
+At the final cold sample, live processes reported 51.53 MiB of cumulative write_bytes for Elutorium and 106.18 MiB for Firefox. The warm pass ended at 19.65 and 56.08 MiB respectively. Exited processes are excluded. These counters cannot establish physical flash wear.
 
 ## 1.1.7 · Pulse vs Firefox 162.0.2
 
@@ -165,3 +208,15 @@ These are short, single-run measurements with local pages. Live sites, media, fi
 ## What about search?
 
 In a separate clean-profile run without uBlock, Elutorium used **287.1 MiB at idle** and peaked at **339.9 MiB during the first search**, including the SearXNG worker. Two local provider fixtures produced 15 merged results. See the [search setup and limitations](bench/parent-115.md#preview-2) for details.
+
+## 1.1.8 · Measuring storage activity
+
+Open Elutorium and run this from the extracted source tree in another terminal. Repeat once while searching and once while idle.
+
+```bash
+python3 tools/io-bench.py --seconds 10 > idle.csv
+```
+
+Use `--pid PID` for the launcher and `--profile PATH` if detection fails. Add `--paths` only for local inspection. Relative file names can disclose sites. The default groups changes by profile component.
+
+The sampler reads Linux process I/O counters once a second and compares profile metadata before and after the interval. It reports write_bytes, cancelled_write_bytes and wchar separately. Short-lived or inaccessible processes and files can be missed. Changes in file metadata do not measure bytes per file or physical writes to flash. Use a disposable profile for privacy tests. 

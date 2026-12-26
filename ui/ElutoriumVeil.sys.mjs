@@ -1,4 +1,5 @@
 // The module lives in Gecko's shared parent global. Never retain a window.
+export const privateUndo=[];
 let count = 0;
 let epoch = 0;
 export function enterVeil() {
@@ -8,6 +9,7 @@ export function enterVeil() {
 }
 export function leaveVeil(rootURL) {
   if (--count !== 0) return;
+  privateUndo.length=0;
   void closeSession(rootURL,String(epoch));
 }
 

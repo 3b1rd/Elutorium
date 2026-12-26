@@ -15,7 +15,7 @@ const env = {
     requestIdleCallback:fn=>{idle=fn; return 1;},
     cancelIdleCallback:()=>idle=null
   },
-  setTimeout:(fn,delay)=>{assert.equal(delay,calls ? 16000 : 4000);timer=fn;return 1;},
+  setTimeout:(fn,delay)=>{assert.equal(delay,calls ? 6000 : 4000);timer=fn;return 1;},
   clearTimeout:()=>timer=null,
   Services:{obs:{notifyObservers:(subject,topic,reason)=>{
     assert.deepEqual([subject,topic,reason],[null,"memory-pressure","heap-minimize"]);

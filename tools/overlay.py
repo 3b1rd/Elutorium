@@ -41,6 +41,9 @@ def transform(name, data):
             raise ValueError('Unexpected browser command set')
         text=text.replace(marker,'''// Elutorium commands
         switch (event.target.id) {
+          case "cmd_find":
+            document.getElementById("el-nav")?.dispatchEvent(new Event("el-find"));
+            return;
           case "Browser:OpenLocation":
           case "Tools:Search":
             document.getElementById("el-nav")?.dispatchEvent(new Event("el-location"));

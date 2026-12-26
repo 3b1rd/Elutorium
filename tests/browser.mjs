@@ -40,9 +40,12 @@ globalThis.fetch=async (_,options)=>{
 const veil=await import("../ui/ElutoriumVeil.sys.mjs");
 veil.enterVeil();
 veil.enterVeil();
+veil.privateUndo.push("https://example.org");
 veil.leaveVeil("/");
+assert.equal(veil.privateUndo.length,1);
 assert.equal(ids.length,0);
 veil.leaveVeil("/");
+assert.equal(veil.privateUndo.length,0);
 veil.enterVeil();
 await new Promise(setImmediate);
 assert.deepEqual(ids,["1","1","1"]);
@@ -125,4 +128,37 @@ for (const [url,opts] of requests) {
   assert.equal(url,rootURL+"warm");
   assert.equal(opts.headers["X-Elutorium-Warm"],"1");
   assert.equal(opts.body,undefined);
+}
+
+{
+  const root="moz-extension://test/";
+  let handler,opened,notice,addon;
+  const tabs={visibleTabs:[]};
+  const source=nav.slice(nav.indexOf('    shield.setAttribute("aria-description"'),nav.indexOf('    function paintBlocker'));
+  vm.runInNewContext(source,{
+    shield:{setAttribute(){},addEventListener(k,f){assert.equal(k,"contextmenu");handler=f;}},
+    window:{},addons:{getAddonByID:async()=>addon},uboID:"test",gBrowser:tabs,
+    WebExtensionPolicy:{getByID:()=>({getURL:p=>root+p.slice(1)})},
+    Services:{prompt:{alert(w,t,s){notice=s;}}},
+    openTrustedLinkIn(url,where){opened=[url,where];}
+  });
+  const click=()=>handler({isTrusted:true,preventDefault(){},stopPropagation(){}});
+  await click();assert.match(notice,/install/);
+  addon={isActive:false};await click();assert.match(notice,/enable/);
+  addon={isActive:true,optionsURL:root+"dashboard.html"};
+  await click();assert.deepEqual(opened,[addon.optionsURL,"tab"]);
+  opened=null;
+  tabs.visibleTabs.push({linkedBrowser:{currentURI:{spec:addon.optionsURL+"#settings.html"}}});
+  await click();assert.equal(tabs.selectedTab,tabs.visibleTabs[0]);assert.equal(opened,null);
+  addon.optionsURL="https://example.org/";
+  await click();assert.equal(opened,null);assert.match(notice,/Could not/);
+}
+
+{
+  const code=nav.slice(nav.indexOf("    function cleanLink"),nav.indexOf("    const clean=document"));
+  const c={};
+  vm.runInNewContext(code,c);
+  assert.equal(c.cleanLink("https://example.org/a?utm_source=abc&x=3%20a&gclid=q#part"),"https://example.org/a?x=3%20a#part");
+  assert.equal(c.cleanLink("https://example.org/?x=1"),"");
+  assert.equal(c.cleanLink("mailto:x?utm_source=abc"),"");
 }

@@ -37,12 +37,15 @@ with tempfile.TemporaryDirectory() as tmp:
             if fn():return
             time.sleep(.04)
         raise TimeoutError()
-    def get(path,headers=None):
+    def get(path,headers=None,retries=40):
         conn=http.client.HTTPConnection('127.0.0.1',port,timeout=10)
         conn.request('GET',path,headers=headers or {})
         response=conn.getresponse()
         data=response.read().decode()
         conn.close()
+        if response.status==202 and path=="/veil-end" and retries:
+            time.sleep(.05)
+            return get(path,headers,retries-1)
         assert response.status in (200,204),response.status
         return data
     def probe(path,epoch=0):
@@ -66,11 +69,13 @@ with tempfile.TemporaryDirectory() as tmp:
         assert set(root.glob('pid-*')) == warmed
         assert ordinary==probe("/?q=example.org&search=1")
         assert ordinary.endswith('False') and ordinary==probe('/?q=second')
-        private=probe('/veil/?q=third',1)
+        private=probe('/veil/?q=elutorium-canary-2837',1)
         assert private.endswith('True') and ordinary.split('-')[0]!=private.split('-')[0]
         assert private == probe('/veil/?q=fourth',1)
         get('/veil-end',{'X-Elutorium-End':'1'})
         wait(lambda:workers()==0)
+        assert not list(Path('/dev/shm').glob(f'elutorium-{proc.pid}-*'))
+        assert all(b'elutorium-canary-2837' not in f.read_bytes() for f in profile.rglob('*') if f.is_file())
         other = probe('/veil/?q=new',2)
         assert other != private
         get('/veil-end',{'X-Elutorium-End':'1'})
