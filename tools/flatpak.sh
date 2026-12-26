@@ -16,6 +16,7 @@ mkdir -p "$app/var"
 bash tools/stage.sh "$tmp/root" "$arch"
 mv "$tmp/root/usr" "$app/files"
 files=$app/files
+sed -i 's/"browser.download.useDownloadDir", true/"browser.download.useDownloadDir", false/' "$files/lib/elutorium/ui/defaults.js"
 sed -i 's|/usr/lib/elutorium|/app/lib/elutorium|g' "$files/bin/elutorium"
 sed -i "s|^Exec=.*|Exec=elutorium|;s|^Icon=.*|Icon=$id|" "$files/share/applications/$id.desktop"
 icons=$files/share/icons/hicolor/scalable/apps

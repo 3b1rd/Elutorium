@@ -36,10 +36,31 @@ function installReel() {
     gBrowser.selectedTab = gBrowser.addTrustedTab(home, {inBackground:false});
     gBrowser.selectedBrowser.focus();
   });
+  installUndo(create,exit);
   // A single deadline per window. Do not keep closed tabs alive.
   const due = new WeakMap();
   let timer, closed = false;
   const age = 5 * 60 * 1000;
+  let delay=age, sampled=-Infinity, checking=false, trim=0;
+  async function budget() {
+    if(checking || closed || quiet || performance.now()-sampled<14000) return;
+    checking=true;
+    sampled=performance.now();
+    try {
+      const seconds=Number(await (await control("budget")).text());
+      if ([15,45,120,300].includes(seconds)) delay=Math.min(age,seconds*1000);
+    } catch {} finally { checking=false; schedule(); }
+  }
+  function afterPark() {
+    clearTimeout(trim);
+    trim=setTimeout(()=>{
+      if (!closed && !quiet && !parking && !gBrowser.selectedTab.hasAttribute("busy") &&
+          performance.now()-lastTrim>60000) {
+        lastTrim=performance.now();
+        Services.obs.notifyObservers(null,"memory-pressure","heap-minimize");
+      }
+    },1800);
+  }
   function available(t) {
     return t && t.isConnected && !t.selected && !t.closing && !t.pinned &&
       !["busy","pending","soundplaying","sharing","undiscardable","pictureinpicture","activemedia-blocked"]
@@ -70,12 +91,12 @@ function installReel() {
       if (!global || !before.includes(global) || global.hasActivePeerConnections()) return;
       await bounded(gBrowser.prepareDiscardBrowser(t));
       const safe = await bounded(Promise.all(before.map(w=>w.getActor("ElutoriumGuard").sendQuery("CanSleep"))));
-      if (closed || !safe.every(Boolean) || !summary.allHaveStopped || !available(t) ||
+      if (closed || (automatic && quiet) || !safe.every(Boolean) || !summary.allHaveStopped || !available(t) ||
           accessed !== t.lastAccessed || browser !== t.linkedBrowser || frame !== browser.browsingContext ||
           (!automatic && candidate !== t) || global.hasActivePeerConnections()) return;
       const after = frames();
-      if (before.length === after.length && after.every((w,i)=>w===before[i]))
-        gBrowser.discardBrowser(t,false);
+      if (before.length === after.length && after.every((w,i)=>w===before[i]) &&
+          gBrowser.discardBrowser(t,false)) afterPark();
     } catch (error) {
       // Navigation or a disappearing frame must leave the tab awake.
       console.debug("Elutorium skipped hibernation",error);
@@ -87,7 +108,7 @@ function installReel() {
   }
   function schedule() {
     clearTimeout(timer);
-    if (closed) return;
+    if (closed || quiet) return;
     let next = Infinity;
     const now = performance.now();
     for (const t of tabs()) {
@@ -95,12 +116,16 @@ function installReel() {
         due.delete(t);
         continue;
       }
-      if (!due.has(t)) due.set(t,now+age);
-      next = Math.min(next,due.get(t));
+      if (!due.has(t)) due.set(t,now);
+      next = Math.min(next,due.get(t)+delay);
     }
-    if (Number.isFinite(next)) timer = setTimeout(()=>hibernate(false),Math.max(1,next-now));
+    if (Number.isFinite(next)) {
+      void budget();
+      timer=setTimeout(()=>hibernate(false),Math.max(1,Math.min(15000,next-now)));
+    }
   }
   async function hibernate(pressure) {
+    if (quiet && !pressure) return;
     if (closed || parking) {
       if (!pressure && !closed) timer = setTimeout(schedule,1000);
       return;
@@ -108,12 +133,12 @@ function installReel() {
     const now = performance.now();
     let oldest;
     for (const t of tabs()) {
-      if (!due.has(t) || (!pressure && due.get(t)>now)) continue;
-      if (!available(t)) { due.set(t,now+age); continue; }
+      if (!due.has(t) || (!pressure && due.get(t)+delay>now)) continue;
+      if (!available(t)) { due.set(t,now); continue; }
       if (!oldest || due.get(t)<due.get(oldest)) oldest=t;
     }
     if (oldest) {
-      due.set(oldest,now+age);
+      due.set(oldest,now);
       await park(oldest,true);
     }
     schedule();
@@ -121,9 +146,11 @@ function installReel() {
   const pressure = (_,topic,reason)=>{
     if (reason==="low-memory" || reason==="low-memory-ongoing") hibernate(true);
   };
+  window.addEventListener("el-quiet",schedule);
   Services.obs.addObserver(pressure,"memory-pressure");
   window.addEventListener("unload",()=>{
     closed=true;
+    clearTimeout(trim);
     clearTimeout(timer);
     Services.obs.removeObserver(pressure,"memory-pressure");
   },{once:true});

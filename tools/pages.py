@@ -35,6 +35,6 @@ digest = hashlib.sha256()
 digest.update(Path(__file__).with_name("parent.py").read_bytes())
 digest.update(Path(__file__).with_name("compact.py").read_bytes())
 digest.update(Path(__file__).with_name("brand.py").read_bytes())
-for name in ('navigation.js','reel.js','chrome.css','ElutoriumVeil.sys.mjs','ElutoriumGuardChild.sys.mjs'):
+for name in ('navigation.js','pulse.js','reel.js','chrome.css','ElutoriumVeil.sys.mjs','ElutoriumGuardChild.sys.mjs'):
     digest.update((ui/name).read_bytes())
 (ui/'toolbar.sha256').write_text(digest.hexdigest())

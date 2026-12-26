@@ -8,7 +8,7 @@ let now=0, timer, idle, calls=0;
 const events = {};
 const home = "http://127.0.0.1:9000/";
 const env = {
-  home, document:{activeElement:null}, performance:{now:()=>now}, input:{value:""}, bar:{hasAttribute:()=>false},
+  home, quiet:false, document:{activeElement:null}, performance:{now:()=>now}, input:{value:""}, bar:{hasAttribute:()=>false},
   gBrowser:{tabs:[{}],currentURI:{spec:home},selectedTab:{hasAttribute:()=>false}},
   window:{
     addEventListener:(name,fn)=>events[name]=fn,

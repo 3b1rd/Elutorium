@@ -12,7 +12,7 @@ const frame = {
   getAllBrowsingContextsInSubtree:()=>[frame]
 };
 const env = {
-  candidate:{linkedBrowser:{browsingContext:frame}},parking:false,closed:false,
+  quiet:false,candidate:{linkedBrowser:{browsingContext:frame}},parking:false,closed:false,
   sleep:{},veil:false,available:()=>true,show(){},
   setTimeout(fn,ms){assert.equal(ms,3000);expire=fn;}, clearTimeout(){},
   ChromeUtils:{importESModule:()=>({
@@ -97,21 +97,29 @@ ctx.gContextMenu.onPassword=true;
 assert.equal(selected(),"");
 
 const hooks={}, requests=[];
+let fire;
 let now=0;
 const rootURL="http://127.0.0.1:8000/";
 const browser={};
 const events={addEventListener:(name,fn)=>hooks[name]=fn};
 vm.runInNewContext(nav.slice(nav.indexOf("    let warmAt"),nav.indexOf('  }\n  document.getElementById("navigator-toolbox").append(bar)')),{
-  input:events,window:{...events,fetch:async (url,options)=>requests.push([url,options])},
+  quiet:false,setTimeout(fn,ms){assert.equal(ms,220);fire=fn;return 1;},
+  clearTimeout(){fire=null;},input:events,window:{...events,fetch:async (url,options)=>requests.push([url,options])},
   performance:{now:()=>now},rootURL,home:rootURL,document:{activeElement:browser},
   gBrowser:{selectedBrowser:browser,currentURI:{spec:rootURL}}
 });
 assert.equal(requests.length,0);
 hooks.focus();
+assert.equal(requests.length,0);
+hooks.blur();
+assert.equal(fire,null);
+hooks.focus();
 hooks.input();
+fire();
 assert.equal(requests.length,1);
 now=5100;
 hooks.keydown({isTrusted:true,key:"é"});
+fire();
 assert.equal(requests.length,2);
 for (const [url,opts] of requests) {
   assert.equal(url,rootURL+"warm");

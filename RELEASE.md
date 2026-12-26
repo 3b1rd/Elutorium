@@ -1,13 +1,17 @@
-# Elutorium 1.1.6 — Warm
+# Elutorium 1.1.7 — Pulse
 
-**Warm** starts local search as you focus the address bar or type on the home page. It sends no text during warmup and stays off in Veil.
+**Pulse** tracks downloads in a small notification. Check speed and time remaining, pause supported transfers, then open the file or its folder.
 
-- Better handling of local addresses, IPv6 and international domains.
-- Connection status and site permissions in the toolbar.
-- A three-second Hibernate timeout and retry handling when Veil closes.
-- Right-click Home to check for updates.
+- Adaptive Hibernate adjusts tab sleep times to available memory.
+- Smart Warm skips brief focus changes. Quiet Mode reduces background activity.
+- Reopen a closed tab with **Ctrl+Shift+T** or hold **+**.
+- Swipe to navigate and switch tabs.
+- Search recent history locally. Veil keeps suggestions off.
+- Less frequent session and interaction writes, with storage counters in the benchmark CSV.
 
-With a one-second head start, median time from query to local results fell from **609 ms to 15 ms** in a [short offline benchmark](https://github.com/3b1rd/Elutorium/blob/v1.1.6/BENCHMARKS.md). The warmed worker used **37.2 MiB** before submission. Network and rendering time were excluded.
+In one Fedora x86_64 run with uBlock Origin and five loaded tabs, Elutorium used **39.9% less memory** than Firefox 162.0.2 (545.9 vs 908.0 MiB). After both browsers unloaded the same four tabs, the gap was **52.7%**.
+
+[Benchmarks](https://github.com/3b1rd/Elutorium/blob/v1.1.7/BENCHMARKS.md) · [Controls](https://github.com/3b1rd/Elutorium/blob/v1.1.7/docs/CONTROLS.md) · [Screenshots](https://github.com/3b1rd/Elutorium/blob/v1.1.7/docs/SCREENSHOTS.md)
 
 ---
 

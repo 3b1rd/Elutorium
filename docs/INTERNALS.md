@@ -2,9 +2,13 @@
 
 ## Search
 
-The Rust launcher locks the profile and serves pages on loopback. Plain web addresses redirect directly. Normal browsing starts without Python. Address bar focus and typing in a normal window can warm the worker without sending text. Warmup requests are spaced at least five seconds apart per window and retain the worker for at least eight seconds. Veil skips warmup. The first normal response starts a 12-second idle timeout. Another normal response within 30 seconds of the previous one sets a 20-second timeout. The worker prefers /dev/shm for scratch files. Local processes can reach the home server.
+The Rust launcher locks the profile and serves pages on loopback. Plain web addresses redirect directly. Normal browsing starts without Python. Address bar focus and typing in a normal window can warm the worker without sending text. A 220 ms delay filters accidental focus. Requests are spaced at least five seconds apart. Below 512 MiB of available memory the launcher skips speculative startup. A direct address or Quiet Mode can end the eight-second warm period early. An explicit search still works. Veil skips warmup. The first normal response starts a 12-second idle timeout. Another normal response within 30 seconds of the previous one sets a 20-second timeout. The worker prefers /dev/shm for scratch files. Local processes can reach the home server.
 
 A bounded queue serializes queries. Private windows share a dedicated search worker that stops after 10 idle seconds or when the last Veil window closes. Switching between normal and private queries replaces the worker immediately. Private temporary files live in `/dev/shm`. A socket pair carries length-prefixed UTF-8 data. The worker calls the SearXNG core directly and escapes results from DuckDuckGo and Google CSE. It runs with the user's permissions. See [Veil](CONTROLS.md#veil).
+
+## Quiet Mode
+
+Minimization, document visibility and Gecko sleep or screen-state notifications suspend UI updates, normal Hibernate scheduling and speculative search. A queued cooldown releases the matching search process after any running query. The window resumes on visibility or wake. Linux desktops do not all signal display power changes. Media, WebRTC and transfers stay under Gecko control.
 
 ## Hibernate
 
@@ -22,7 +26,7 @@ The data root is `${XDG_DATA_HOME:-$HOME/.local/share}/elutorium`.
 
 Avoid publishing the data directory. Updating the UI can leave older runtime directories in place. The launcher does not delete old profiles. New history databases use 4 KiB pages. Existing databases retain their original page size.
 
-The launcher disables the HTTP disk cache and process prelaunch, limits the HTTP memory cache to 4 MiB and sets a five-minute session-store interval. These values do not cap total browser memory. Gecko refreshes its startup caches on the first launch after a toolbar revision change. Otherwise Gecko uses its normal cache location. Swap can still cause storage writes.
+The launcher disables the HTTP disk cache and process prelaunch, limits the HTTP memory cache to 4 MiB and sets session-store intervals of ten minutes during activity and thirty minutes at idle. A crash can lose recent session state. Firefox Places interaction metadata is buffered for 120 seconds instead of ten. Visits still use native Places transactions. Site icons are disabled. The suggestion list uses a bounded read-only query without another database. The undo stack has no storage backend. These values do not cap total browser memory. Gecko refreshes its startup caches on the first launch after a toolbar revision change. Otherwise Gecko uses its normal cache location. Swap can still cause storage writes.
 
 On a single local home or results tab, Elutorium schedules one startup heap cleanup after four quiet seconds. After a search, returning home can trigger another cleanup after 16 quiet seconds. Keyboard or pointer input cancels the pending request. A 90-second cooldown limits repeated post-search cleanups. No tabs are discarded by this feature. The cleanup can briefly pause the browser. The decoded image cache ceiling is 16 MiB. Smaller caches can require extra decoding or network requests on repeat visits.
 
@@ -39,6 +43,7 @@ The native build disables Gecko's startup cache and separately patches [ScriptPr
 | [tools/worker.py](../tools/worker.py), [core_patch.py](../tools/core_patch.py) | Search API and staged SearXNG changes |
 | [ui/navigation.js](../ui/navigation.js) | Privileged address bar and navigation events |
 | [ui/reel.js](../ui/reel.js) | Selection, tab creation, close and discard |
+| [ui/pulse.js](../ui/pulse.js) | Download view, local suggestions, power events, touch and undo |
 | [ui/chrome.css](../ui/chrome.css) | Browser toolbar and responsive controls |
 | [ui/page.html](../ui/page.html), [theme.css](../ui/theme.css) | Local search and results pages |
 | [tools/overlay.py](../tools/overlay.py) | Shared edits to browser resources and the private ESR archive |

@@ -56,6 +56,11 @@ with tempfile.TemporaryDirectory() as tmp:
         assert workers()==0
         get('/warm',{'X-Elutorium-Warm':'1'})
         wait(lambda:workers()==1)
+        assert get('/budget',{'X-Elutorium-Warm':'1'}) in ('15','45','120','300')
+        get('/cool',{'X-Elutorium-Warm':'1'})
+        wait(lambda:workers()==0)
+        get('/warm',{'X-Elutorium-Warm':'1'})
+        wait(lambda:workers()==1)
         warmed = set(root.glob('pid-*'))
         ordinary=probe('/?q=first')
         assert set(root.glob('pid-*')) == warmed

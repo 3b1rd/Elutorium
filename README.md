@@ -1,98 +1,32 @@
-<h1 align="center"><img src="docs/elutorium.svg" width="900" alt="Elutorium"></h1>
+<p align="center"><img src="docs/elutorium.svg" width="100%" alt="Elutorium"></p>
 
 <p align="center"><strong>A compact Linux browser for cyberdecks and handhelds.</strong><br>
-Gecko · Local SearXNG · Dark by default</p>
+Gecko and SearXNG in one package.</p>
 
-<p align="center"><a href="https://github.com/3b1rd/Elutorium/releases/latest"><strong>Download</strong></a>　·　<a href="docs/SCREENSHOTS.md">Screenshots</a>　·　<a href="BENCHMARKS.md">Benchmarks</a>　·　<a href="docs/CONTROLS.md">Controls</a>　·　<a href="docs/BUILD.md">Build from source</a></p>
+<p align="center"><a href="https://github.com/3b1rd/Elutorium/releases"><strong>Download</strong></a> · <a href="docs/INSTALL.md">Install</a> · <a href="docs/SCREENSHOTS.md">Screenshots</a></p>
 
-## One bar, two modes
+## One toolbar
 
-**Tab reel** · Tap the number to turn the toolbar into a tab picker. Drag sideways or scroll through titles, then tap to switch. A moon marks a sleeping tab.
+- **Tab Reel** turns the tab number into a picker. Browse titles without waking sleeping tabs.
+- **Pulse** shows download progress, speed and time remaining. Pause or resume without leaving the page.
+- **Veil** opens a private window with a mint toolbar and no history suggestions.
+- **Hibernate** unloads background tabs sooner when memory runs low.
 
-**Hibernate** · Eligible background tabs sleep after five minutes or sooner under memory pressure. Select a title to wake it.
-
-**Veil** · Tap the eclipse on the reel or press **Ctrl+Shift+P**. A mint toolbar and **P1** mark your private window. Close all private windows to end the session. Veil releases its search worker after 10 idle seconds.
-
-**Search** · Press **Ctrl+K** to focus the address field or right-click selected text to search in a new tab. SearXNG starts on demand and sends queries to external providers. The shield in normal windows toggles optional uBlock Origin.
+SearXNG runs locally and sends searches to external providers. Local history suggestions stay on your device.
 
 ## Platform support
 
-<table>
-  <thead>
-    <tr>
-      <th align="left" width="350">Platform</th>
-      <th align="center" width="180">x86_64</th>
-      <th align="center" width="180">ARM64</th>
-      <th align="left" width="250">Package</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>Fedora</td>
-      <td align="center">✅</td>
-      <td align="center">✅</td>
-      <td>RPM</td>
-    </tr>
-    <tr>
-      <td>Debian / Ubuntu</td>
-      <td align="center">✅</td>
-      <td align="center">✅</td>
-      <td>DEB</td>
-    </tr>
-    <tr>
-      <td>Linux with Flatpak</td>
-      <td align="center">✅</td>
-      <td align="center">✅</td>
-      <td>Flatpak</td>
-    </tr>
-    <tr>
-      <td>Windows</td>
-      <td align="center">❌</td>
-      <td align="center">❌</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td>macOS</td>
-      <td align="center">❌</td>
-      <td align="center">❌</td>
-      <td>—</td>
-    </tr>
-  </tbody>
+<table width="100%">
+  <tr><th align="left" width="540">Platform</th><th width="180">x86_64</th><th width="180">ARM64</th></tr>
+  <tr><td><a href="docs/INSTALL.md#fedora">Fedora · RPM</a></td><td align="center">✅</td><td align="center">✅</td></tr>
+  <tr><td><a href="docs/INSTALL.md#debian-and-ubuntu">Debian, Ubuntu · DEB</a></td><td align="center">✅</td><td align="center">✅</td></tr>
+  <tr><td><a href="docs/INSTALL.md#flatpak">Linux · Flatpak</a></td><td align="center">✅</td><td align="center">✅</td></tr>
+  <tr><td>Windows</td><td align="center">❌</td><td align="center">❌</td></tr>
+  <tr><td>macOS</td><td align="center">❌</td><td align="center">❌</td></tr>
 </table>
 
-## Install
-
-Download the matching package from [Releases](https://github.com/3b1rd/Elutorium/releases). Run one command from your download folder.
-
-**Fedora**
-
-```bash
-sudo dnf install ./elutorium-1.1.6-1.$(uname -m).rpm
-```
-
-**Debian / Ubuntu**
-
-```bash
-sudo apt install ./elutorium_1.1.6-1_$(dpkg --print-architecture).deb
-```
-
-**Flatpak**
-
-```bash
-flatpak install --user ./elutorium-1.1.6.$(uname -m).flatpak
-```
-
-If Fedora Platform f45 is missing, download `install-flatpak.sh` next to the bundle and run `bash install-flatpak.sh`.
-
-> [!NOTE]
-Right-click **Home** to check GitHub for a release and optionally enable daily startup checks. Veil skips these requests. Updates are installed manually. For releases with a signed checksum file, [verify it before installation](docs/BUILD.md#release-signatures).
-
-The address bar and home page use HTTPS by default. Include `http://` for plain HTTP services. Prefix a query with `? ` to explicitly search for address-like text. Click the connection label to open site permissions. **TLS!** means Gecko has not confirmed a clean HTTPS connection.
-
-> Private browsing keeps visits out of local history. Downloads and bookmarks can remain, and sites can still see your IP address.
-
-[Keyboard shortcuts and privacy](docs/CONTROLS.md) · [Build guide](docs/BUILD.md) · [Internals](docs/INTERNALS.md) · [Earlier measurements](bench/README.md)
+[Controls](docs/CONTROLS.md) · [Benchmarks](BENCHMARKS.md) · [Build](docs/BUILD.md) · [Internals](docs/INTERNALS.md)
 
 ---
 
-Developed by [3b1rd](https://github.com/3b1rd) · [MPL 2.0](LICENSE)
+<p align="center">Made with 💜 by <a href="https://github.com/3b1rd">3b1rd</a> · <a href="LICENSE">MPL 2.0</a></p>

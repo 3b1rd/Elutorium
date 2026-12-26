@@ -1,43 +1,53 @@
-# Elutorium 1.1.6 in use
+# Elutorium 1.1.7
 
-[Home](#home) · [Search](#search) · [Tab Reel](#tab-reel) · [Veil](#veil)
+[Home](#home) · [Search](#search) · [Pulse](#pulse) · [Tab Reel](#tab-reel) · [Veil](#veil)
+
+Captured on Linux at 640 × 480. The history entries, results and download are local examples. The narrow images show the toolbar alone.
 
 ## Home
 
-Start a search or enter a URL. The number on the right opens Tab Reel.
+Search or enter an address. The number in the top right opens Tab Reel.
 
-![Elutorium home screen with the lavender search field and a single tab](screenshots/home.png)
+![Elutorium home with one tab](screenshots/home.png)
 
 ## Search
 
-The query stays in the address bar so you can refine it without scrolling back up.
+The address field offers up to three matches from local history. Use the arrow keys to select a page and Enter to open it.
 
-![Search results for Linux in the second tab](screenshots/search.png)
+![Three local matches for Linux with kernel.org selected](screenshots/history.png)
 
-*This capture uses local sample results to demonstrate the layout.*
+The query stays in the address field while you browse results.
+
+![Search results for Linux](screenshots/search.png)
+
+## Pulse
+
+The notification shows progress, speed and time remaining. You can keep browsing during the transfer.
+
+![A download in progress with Pause and Cancel controls](screenshots/pulse.png)
+
+Pause a supported download and resume it from the same corner.
+
+![A paused transfer with Resume and Cancel controls](screenshots/paused.png)
 
 ## Tab Reel
 
-Tap the tab number or press **Alt+T**. The arrows let you preview titles while the current page stays in place. The four actions on the right open Veil, hibernate a tab, close it or create a new one.
+Tap the tab number or press **Alt+T**. Browse titles without switching pages.
 
-![Tab Reel highlighting the Linux results tab](screenshots/reel.png)
+![Tab Reel highlighting Linux in the second tab](screenshots/reel.png)
 
-**After Hibernate** the moon beside the title marks the unloaded tab. Select the title to load it again.
+After Hibernate, the crescent marks the sleeping tab. Select its title to wake it.
 
-![The same tab with a moon beside Linux](screenshots/hibernate.png)
+![The same tab after Hibernate](screenshots/hibernate.png)
 
 ## Veil
 
-The toolbar turns mint and the tab number gains a **P**. The lavender exit arrow closes the private window.
+Press **Ctrl+Shift+P** to open a private window. The toolbar turns mint and the tab number gains a **P**.
 
-![Private home page with the Veil emblem and mint toolbar](screenshots/veil.png)
+![Veil home with a mint toolbar and P1 tab indicator](screenshots/veil.png)
 
-The exit arrow is also available inside the private reel.
+The lavender exit arrow closes the private window.
 
-![Private tab controls with the exit arrow before Hibernate](screenshots/private-reel.png)
-
----
-
-Captured on Linux at 960 × 540. Tab Reel images show just the toolbar.
+![Private Tab Reel with a lavender exit arrow](screenshots/private-reel.png)
 
 [Controls](CONTROLS.md) · [Back to README](../README.md)

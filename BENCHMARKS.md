@@ -1,5 +1,45 @@
 # Elutorium benchmarks
 
+## 1.1.7 · Pulse vs Firefox 162.0.2
+
+**Five loaded tabs used 362.1 MiB less memory with Elutorium in this run.** Both browsers had uBlock Origin 1.78.2 enabled. With four tabs unloaded in each browser, the gap grew to 447.0 MiB.
+
+[Raw CSV](bench/linux-117.csv) · [Run the comparison](#run-the-comparison-on-fedora) · [Controls](docs/CONTROLS.md)
+
+One Fedora x86_64 run on December 26, 2026. Elutorium used Gecko 153.9.0. Both browsers reported Fission enabled and content sandbox level 6. Figures show process-tree PSS in MiB, including the launcher and search worker where applicable. Each row uses the median of 10–12 samples except the search peak. Differences use unrounded values relative to Firefox.
+
+| With uBlock Origin | Elutorium | Firefox | Lower PSS |
+| --- | ---: | ---: | ---: |
+| Idle with uBlock | 389.5 | 884.1 | 55.9% |
+| Five loaded tabs | 545.9 | 908.0 | 39.9% |
+| After the same pause | 401.3 | 855.3 | 53.1% |
+| Four unloaded in both | 401.0 | 848.0 | 52.7% |
+
+**Hibernate.** Both browsers started with the same five local snapshots. The test copy used a six-second delay. Elutorium unloaded tabs 1–4 automatically and dropped from 545.9 to 401.3 MiB, a reduction of **144.6 MiB (26.5%)**. Firefox still had five loaded tabs at that point. The final row follows a manual unload of those same four tabs in Firefox. The different engine versions and single run limit how far these figures generalize.
+
+### Cold start and search
+
+| Without uBlock | Elutorium | Firefox | Lower PSS |
+| --- | ---: | ---: | ---: |
+| Idle | 301.1 | 613.6 | 50.9% |
+| Search (sampled peak) | 368.3 | 672.5 | 45.2% |
+| Results | 386.4 | 720.9 | 46.4% |
+| Back home | 373.8 | 649.2 | 42.4% |
+
+Firefox opened two tabs and Elutorium opened one throughout the cold pass. Treat these rows as observations with different workloads. Elutorium queried local provider fixtures through SearXNG. Firefox rendered prepared HTML. The search peak covers the query phase only. Memory continued to rise while results were displayed. The SearXNG process reached 40.5 MiB and was gone in every back-home sample. The test bypasses typing, so it does not measure focus-triggered warmup.
+
+### Write counters
+
+At the last cold sample, live processes reported 51.21 MiB of cumulative Linux write_bytes for Elutorium and 108.30 MiB for Firefox. The separate warm run ended at 19.74 and 54.79 MiB respectively. All sampled counters were readable. These snapshots exclude processes that had exited, cover different durations and cannot establish a flash wear reduction.
+
+## 1.1.7 · Storage observations
+
+The benchmark CSV now includes Linux **write_bytes**, **cancelled_write_bytes** and **io_unreadable**. The first two counters sum /proc/PID/io over living browser processes, including workers. Compare deltas over a stable process set. A process exit can lower a total and a nonzero unreadable count indicates incomplete coverage. These are estimates of kernel write activity, not physical flash wear.
+
+In a short x86_64 diagnostic, the process tree accounted for 13.38 MiB on a fresh profile and 12.55 MiB on the next launch during a 2.9-second sample beginning two seconds after window load. The second sample showed changes to scriptCache.bin, startupCache.8.little, urlCache.bin and a Glean database. This measures early startup on stock Firefox ESR 153.9.0 with the new overlay and a test launcher without URL parsing. The figures do not represent steady idle, a physical microSD card or the custom SDK's patched ScriptPreloader. No storage savings percentage has been established.
+
+[Run the comparison on Fedora](#run-the-comparison-on-fedora)
+
 ## 1.1.6 · First search with Warm
 
 With one second between focus and submission, Warm moved most of the worker startup into that interval. Median wait after submission dropped by **595 ms**. The trade-off is **37.2 MiB** of worker memory before a query, even if you never submit one.

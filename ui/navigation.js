@@ -3,6 +3,8 @@ window.addEventListener("load", () => {
   const rootURL = Services.prefs.getStringPref("browser.startup.homepage");
   if (!/^http:\/\/127\.0\.0\.1:\d+\/$/.test(rootURL)) return;
   const veil = PrivateBrowsingUtils.isWindowPrivate(window);
+  let sessionEpoch="0";
+  let quiet = false;
   const home = veil ? rootURL+"veil/" : rootURL;
   // Also cover direct navigation to a normal history URL inside a private window.
   if (veil) {
@@ -10,6 +12,7 @@ window.addEventListener("load", () => {
       "resource:///modules/ElutoriumVeil.sys.mjs"
     );
     const epoch = enterVeil();
+    sessionEpoch=epoch;
     window.addEventListener("unload",()=>leaveVeil(rootURL),{once:true});
     const tagPrivate = subject => {
       const http = subject.QueryInterface(Ci.nsIHttpChannel);
@@ -52,7 +55,7 @@ window.addEventListener("load", () => {
   const forward = button("forward","Forward (Alt+→)","M4 12h16m-7-7 7 7-7 7",()=>gBrowser.goForward());
   const homeButton = button("home","Home (Alt+Home)","M3 10 12 3l9 7v10h-6v-7H9v7H3Z",()=>openTrustedLinkIn(home,"current"));
   if (!veil) {
-    const current = "1.1.6";
+    const current = "1.1.7";
     const pref = "elutorium.updates.";
     homeButton.setAttribute("aria-description","Right-click to check for updates");
     async function checkUpdates(manual) {
@@ -172,19 +175,27 @@ window.addEventListener("load", () => {
     window.addEventListener("unload",()=>addons.removeAddonListener(events),{once:true});
     addons.getAddonByID(uboID).then(a=>paintBlocker(a),()=>paintBlocker(null,true));
     // No query, URL or typed character leaves the browser during warmup.
-    let warmAt = -Infinity;
+    let warmAt = -Infinity, pendingWarm;
+    function cancelWarm() { clearTimeout(pendingWarm); pendingWarm=0; }
+    function deferWarm() {
+      if (!pendingWarm && !quiet && performance.now()-warmAt >= 5000)
+        pendingWarm=setTimeout(()=>{pendingWarm=0;if(!quiet) warm();},220);
+    }
+    input.addEventListener("blur",cancelWarm);
+    window.addEventListener("el-quiet",()=>{cancelWarm();warmAt=-Infinity;});
+    window.addEventListener("unload",cancelWarm,{once:true});
     function warm() {
       if (performance.now()-warmAt < 5000) return;
       warmAt = performance.now();
       window.fetch(rootURL+"warm",{headers:{"X-Elutorium-Warm":"1"},
         credentials:"omit",cache:"no-store",redirect:"error"}).catch(()=>{});
     }
-    input.addEventListener("focus",warm);
-    input.addEventListener("input",warm);
+    input.addEventListener("focus",deferWarm);
+    input.addEventListener("input",deferWarm);
     window.addEventListener("keydown",event=>{
       if (event.isTrusted && !event.ctrlKey && !event.altKey && !event.metaKey &&
           event.key.length===1 && gBrowser.currentURI.spec===home &&
-          document.activeElement===gBrowser.selectedBrowser) warm();
+          document.activeElement===gBrowser.selectedBrowser) deferWarm();
     },true);
   }
   document.getElementById("navigator-toolbox").append(bar);
@@ -284,7 +295,7 @@ window.addEventListener("load", () => {
   }
   function scheduleTrim() {
     cancelTrim();
-    if (!localPage()) return;
+    if (quiet || !localPage()) return;
     if (gBrowser.currentURI.spec !== home) sawResults = true;
     if (!startupTrim && (!sawResults || gBrowser.currentURI.spec !== home ||
         performance.now() - lastTrim < 90000)) return;
@@ -316,6 +327,7 @@ window.addEventListener("load", () => {
     if(flags & Ci.nsIWebProgressListener.STATE_STOP) refresh();
   }};
   gBrowser.addProgressListener(listener);
+  // Pulse slot
   // Elutorium reel slot
   window.addEventListener("unload",()=>gBrowser.removeProgressListener(listener),{once:true});
   refresh();

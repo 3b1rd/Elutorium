@@ -12,6 +12,10 @@ The notched number on the right shows the position of the active tab. Select it 
 | First or last title | Home or End in the reel |
 | Unload a background tab | Select its title with the arrows, then press the crescent or S |
 | Close the candidate | Delete or pink ×. Closing the last tab closes its window. Closing the last window exits Elutorium. |
+| Restore a tab | Ctrl+Shift+T or hold + for 580 ms |
+| Bypass the cache | Hold Home for 580 ms |
+| Change tabs | Swipe horizontally on the address field |
+| Navigate back or forward | Swipe inward from the left or right edge |
 | Close the active tab | Ctrl+W |
 | Open a private window | Eclipse on the reel or Ctrl+Shift+P or P in the normal reel |
 | Close a private window | Lavender exit arrow on the mint bar or in the private reel or Ctrl+Shift+W |
@@ -19,11 +23,38 @@ The notched number on the right shows the position of the active tab. Select it 
 | Search selected text in a new tab | Right-click the selection and choose Search in Elutorium or Search in Veil |
 | Back, forward, home, reload | Alt+Left, Alt+Right, Alt+Home, Ctrl+R |
 
-The reel uses a fixed set of browser-chrome controls and a reference to one candidate. It reads Gecko's visible tab list on demand. It keeps no screenshot cache, separate tab list or polling timer. Gecko still owns its underlying tab elements and browsing contexts. Hiding the native tab strip alone does not unload pages.
+The reel uses a fixed set of browser-chrome controls and a reference to one candidate. It reads Gecko's visible tab list on demand. It keeps no screenshot cache, separate tab list or preview refresh timer. Gecko still owns its underlying tab elements and browsing contexts. Hiding the native tab strip alone does not unload pages.
+
+## Pulse
+
+The lower corner shows one download at a time. Tap the counter to cycle through transfers. Pause is available when Gecko can retain partial data. A server may restart the transfer if it does not support byte ranges. Cancel removes the partial file. After success, Open and Folder use Gecko's file handling. Completed notifications disappear after six seconds. Use Ctrl+J for the native downloads list if needed.
+
+RPM and DEB use the Downloads directory by default. Flatpak uses a system file picker through the desktop portal. A private window only displays private downloads. Saved files remain on disk when Veil closes.
+
+## Addresses and search
+
+Addresses default to HTTPS. Use `http://` for plain HTTP services. Prefix address-like text with `? ` to search for it instead. Select the connection label for site permissions. **TLS!** indicates that Gecko could not confirm a clean HTTPS connection.
+
+## Recent pages and touch
+
+Type two characters in the normal address field. Use the arrow keys and Enter to open a match, or Esc to dismiss. Matching reads at most 100 recent visible Places records. No text goes to a suggestion service. Veil never reads these suggestions.
+
+Each window keeps its own five most recently closed HTTP or HTTPS addresses in memory. Restoring opens the address again without form state or scroll position. Closing the window clears the stack.
+
+Start an edge gesture within 18 CSS pixels and move at least 55 pixels horizontally in under 700 ms. Touch handling depends on the compositor and device. Keyboard and toolbar controls remain available.
 
 ## Hibernate
 
-After five minutes in the background, eligible HTTP and HTTPS tabs can go to sleep. A low-memory notification can trigger an earlier attempt on the oldest eligible tab in each window. One timer per window tracks deadlines. The checks skip changed standard form fields, editable regions, playing media and tabs with unload handlers. Checkboxes and radio buttons are checked against their initial checked state. Standalone unnamed menu toggles can sleep even when open. Active downloads pause hibernation across windows of the same privacy mode. Custom widgets can hold changes that these checks cannot detect.
+The delay for eligible background tabs follows available memory.
+
+| Available memory | Delay |
+| --- | ---: |
+| Above 2 GiB | 5 minutes |
+| 1–2 GiB | 2 minutes |
+| 512 MiB to below 1 GiB | 45 seconds |
+| Below 512 MiB | 15 seconds |
+
+The memory budget is sampled while a window has background candidates. The delay is a target, not a guarantee. A low-memory notification can trigger an earlier attempt on the oldest eligible tab in each window. One timer per window tracks deadlines. The checks skip changed standard form fields, editable regions, playing media and tabs with unload handlers. Checkboxes and radio buttons are checked against their initial checked state. Standalone unnamed menu toggles can sleep even when open. Active downloads pause hibernation across windows of the same privacy mode. Custom widgets can hold changes that these checks cannot detect.
 
 Gecko keeps the URL, title and available scroll state. Reloading a dynamic page may change the scroll position.
 

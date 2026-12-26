@@ -10,6 +10,36 @@ fn trace_search() -> bool {
     env::var("ELUTORIUM_SEARCH_TIMING").as_deref() == Ok("1")
 }
 
+// Read on demand. No persistent monitor, polling thread or disk cache.
+fn available_mib() -> Option<u64> {
+    let text = fs::read_to_string("/proc/meminfo").ok()?;
+    let kib = text.lines().find_map(|s| s.strip_prefix("MemAvailable:"))?
+        .split_whitespace().next()?.parse::<u64>().ok()?;
+    let read = |file: &str| fs::read_to_string(file).ok()?.trim().parse::<u64>().ok();
+    let mut mib = kib / 1024;
+    if let (Some(limit),Some(used)) = (read("/sys/fs/cgroup/memory.max"),read("/sys/fs/cgroup/memory.current")) {
+        mib = mib.min(limit.saturating_sub(used) / 1048576);
+    }
+    Some(mib)
+}
+
+fn tab_delay(mib: Option<u64>) -> u16 {
+    match mib {
+        Some(0..=511) => 15,
+        Some(512..=1023) => 45,
+        Some(1024..=2048) => 120,
+        _ => 300,
+    }
+}
+
+#[test]
+fn tab_delay_boundaries() {
+    for (mib, delay) in [(0,15),(511,15),(512,45),(1023,45),(1024,120),(2048,120),(2049,300)] {
+        assert_eq!(tab_delay(Some(mib)),delay);
+    }
+    assert_eq!(tab_delay(None),300);
+}
+
 fn normal_idle(previous: &mut Option<std::time::Instant>, now: std::time::Instant) -> Duration {
     let repeated = previous.replace(now).is_some_and(|last| now.duration_since(last) < Duration::from_secs(30));
     Duration::from_secs(if repeated {20} else {12})
@@ -23,6 +53,7 @@ use std::sync::atomic::Ordering::SeqCst;
 enum Job {
     Close(u64),
     Warm,
+    Cool(u64),
     Query { text: String, epoch: u64, reply: SyncSender<String> },
 }
 struct Worker { child: Child, socket: UnixStream }
@@ -102,7 +133,11 @@ fn search(dir: PathBuf, rx: mpsc::Receiver<Job>) {
             Job::Close(id) => {
                 if epoch == id { worker = None; }
             }
+            Job::Cool(id) => {
+                if epoch == id { drop(worker.take()); previous = None; }
+            }
             Job::Warm => {
+                if available_mib().is_some_and(|m| m < 512) { continue; }
                 if worker.is_none() {
                     epoch = 0;
                     worker = Worker::start(&dir, 0).ok();
@@ -220,6 +255,14 @@ fn serve(mut conn: TcpStream, host: &str, ui: &Path, jobs: &SyncSender<Job>) -> 
         return write!(conn, "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
     }
     let private = page == "/veil/" || epoch != 0;
+    if valid && warm && page == "/budget" {
+        let age = tab_delay(available_mib());
+        return write!(conn, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{age}");
+    }
+    if valid && warm && page == "/cool" {
+        let _ = jobs.try_send(Job::Cool(epoch));
+        return write!(conn, "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
+    }
     if valid && warm && !private && page == "/warm" {
         let _ = jobs.try_send(Job::Warm);
         return write!(conn, "HTTP/1.1 204 No Content\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
@@ -239,7 +282,8 @@ fn serve(mut conn: TcpStream, host: &str, ui: &Path, jobs: &SyncSender<Job>) -> 
     if q.is_empty() {
         let page = fs::read(ui.join(if private {"veil-home.html"} else {"home.html"}))?;
         return send_page(conn, &[&page]);
-    } else if let Some(dest) = address(q).filter(|_| !force) {
+    } else if let Some(dest) = (!force).then(|| address(q)).flatten() {
+        if !private { let _ = jobs.try_send(Job::Cool(epoch)); }
         return write!(conn, "HTTP/1.1 303 See Other\r\nLocation: {dest}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n");
     } else {
         if !force && looks_like_address(q) {

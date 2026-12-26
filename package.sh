@@ -85,11 +85,18 @@ if (( ${#outputs[@]} == 6 )); then
         key="$stage/Elutorium-release-key.asc"
         gpg --batch --armor --export "$ELUTORIUM_SIGN_KEY" > "$key"
         [[ -s $key ]] || { echo "Public key export failed." >&2; exit 1; }
-        # Verify using only the exported certificate, never the default keyring.
-        gpg --batch --dearmor --output "$stage/check.gpg" "$key"
-        gpg --batch --no-default-keyring --keyring "$PWD/$stage/check.gpg" \
-            --no-auto-key-retrieve --trust-model always --verify "$stage/$manifest.asc" "$stage/$manifest"
-        rm -- "$stage/check.gpg"
+        # A regular --keyring is ignored when the user's GnuPG uses keyboxd.
+        # Isolate both configuration and trust data from the signing account.
+        verify="$PWD/$stage/verify"
+        mkdir -m 700 "$verify"
+        : > "$verify/common.conf"
+        gpg --batch --dearmor --output "$verify/key.gpg" "$key"
+        if command -v gpgv >/dev/null; then
+            gpgv --homedir "$verify" --keyring "$verify/key.gpg" "$stage/$manifest.asc" "$stage/$manifest"
+        else
+            gpg --no-options --homedir "$verify" --batch --no-autostart --no-auto-key-retrieve                 --no-default-keyring --keyring "$verify/key.gpg"                 --verify "$stage/$manifest.asc" "$stage/$manifest"
+        fi
+        rm -rf -- "$verify"
     else
         echo "Unsigned build. Set ELUTORIUM_SIGN_KEY for a signed release." >&2
     fi

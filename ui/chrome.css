@@ -140,3 +140,40 @@
 }
 #el-nav[data-veil] #el-address::placeholder {color:#bad2ca}
 #el-nav[data-veil] #el-address::selection {background:#285b4c;color:#e3fff4}
+
+#el-history[hidden],#el-pulse [hidden] {display:none!important}
+#el-history {position:fixed;top:47px;left:8px;right:8px;z-index:5;
+  background:#24222d;border:1px solid #494353;border-radius:4px 4px 17px 17px;
+  padding:4px;box-shadow:0 6px 16px #0005}
+#el-history button {display:block;width:100%;text-align:left;background:transparent;
+  color:#ede8f5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  border:0;border-radius:11px;padding:8px 12px;font:14px system-ui}
+#el-history button:is(:hover,[aria-selected=true]) {background:#433953}
+#el-pulse {--accent:#d1bcff;--surface:#292431;--tone:#493958;
+  position:fixed;bottom:10px;right:10px;z-index:4;width:min(382px,calc(100vw - 20px));
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;
+  align-items:center;gap:4px 7px;box-sizing:border-box;padding:10px 12px;
+  border:1px solid var(--tone);border-radius:20px 20px 7px 20px;
+  box-shadow:0 4px 14px #0005;background:var(--surface);color:#f9f6ff;
+  font:13px system-ui}
+#el-pulse[data-veil] {--accent:#99edcf;--surface:#102d27;--tone:#265048}
+#el-pulse b,#el-pulse span {grid-column:2/-1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#el-pulse b {unicode-bidi:isolate;font-weight:600}
+#el-pulse span {font-size:12px;opacity:.85}
+#el-pulse button {border:0;cursor:pointer;background:var(--tone);color:var(--accent);
+  font:600 12px system-ui;border-radius:16px;padding:7px 10px}
+#el-pulse button:first-child {grid-row:1/3;grid-column:1}
+#el-pulse button:disabled {cursor:default}
+#el-pulse button:enabled:hover {color:var(--surface);background:var(--accent)}
+#el-pulse>div {grid-column:1/3;border-radius:4px;overflow:hidden;background:var(--tone)}
+#el-pulse>div>div {height:4px;background:var(--accent)}
+#el-nav #el-address {touch-action:pan-y}
+@media (max-height:380px) {
+  #el-pulse {bottom:6px;right:6px;padding:7px 9px;gap:3px 6px}
+  #el-pulse b,#el-pulse span {grid-column:2}
+  #el-pulse button:nth-of-type(2) {grid-area:1/3/3/4}
+  #el-pulse button:last-child {grid-area:1/4/3/5}
+  #el-pulse>div {grid-column:1/-1}
+  #el-pulse span {font-size:11px}
+  #el-pulse button {padding:8px 7px}
+}

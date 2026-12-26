@@ -52,6 +52,10 @@ def transform(name, data):
           case "cmd_newNavigatorTabNoEvent":
             document.getElementById("el-new")?.click();
             return;
+          case "History:UndoCloseTab":
+          case "History:RestoreLastClosedTabOrWindowOrSession":
+            document.getElementById("el-nav")?.dispatchEvent(new Event("el-undo"));
+            return;
           case "goHome":
             document.getElementById("el-home")?.click();
             return;
@@ -65,7 +69,7 @@ def transform(name, data):
             return;
         }
         switch (event.target.id) {''',1)
-        nav=(UI/'navigation.js').read_text()
+        nav=(UI/'navigation.js').read_text().replace('// Pulse slot', (UI/'pulse.js').read_text())
         text=text.rstrip()+'\n\n'+nav.replace('// Elutorium reel slot', (UI/'reel.js').read_text())
     elif name==THEME:
         text=text.split('/* Elutorium window.',1)[0].rstrip()+'\n\n'+(UI/'chrome.css').read_text()
