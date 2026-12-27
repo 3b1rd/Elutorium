@@ -1,57 +1,75 @@
-# Elutorium 1.2.1 — Wave
+# Elutorium 1.2.1 · Wave
 
-[Home](#home) · [Search](#search) · [Pulse](#pulse) · [Tab Reel](#tab-reel) · [Veil](#veil)
-
-Full-window captures of the Elutorium 1.2.1 interface on Gecko 153.9.0 ESR at 640 × 480. The history entries, results, blocked request and download progress use local sample data. The HTTP badge reflects the local demo server.
+[Home](#home) · [Search](#search) · [Tab Reel](#tab-reel) · [Pulse](#pulse) · [Veil](#veil)
 
 ## Home
 
-Search or enter an address. The number in the top right opens Tab Reel.
-
-![Elutorium home with one tab](screenshots/home.png)
+![Elutorium home with the gecko and wave](screenshots/home.png)
 
 ## Search
 
-The address field offers up to three matches from local history. Use the arrow keys to select a page and Enter to open it.
+Look up an aurora forecast from the address bar.
 
-![Three local matches for Linux with kernel.org selected](screenshots/history.png)
+![Search results for aurora forecast](screenshots/search.png)
 
-The query stays in the address field while you browse results.
+<details>
+<summary>Local history and blocked requests</summary>
 
-![Search results for Linux](screenshots/search.png)
+Use the arrow keys to select a page from your history.
 
-A provider may refuse a request. Try again repeats the query in the current mode.
+![Three matching pages in local history](screenshots/history.png)
 
-![A blocked search and the retry button](screenshots/blocked.png)
+If a provider refuses a request, **Try again** repeats the query.
 
-## Pulse
+![Blocked search with a retry button](screenshots/blocked.png)
 
-The notification shows progress, speed and time remaining. You can keep browsing during the transfer.
-
-![A download in progress with Pause and Cancel controls](screenshots/pulse.png)
-
-Pause a supported download and resume it from the same corner.
-
-![A paused transfer with Resume and Cancel controls](screenshots/paused.png)
+</details>
 
 ## Tab Reel
 
-Tap the tab number or press **Alt+T**. Browse titles without switching pages.
+Press **Alt+T** to browse tab titles while keeping the guide in view.
 
-![Tab Reel highlighting Linux in the second tab](screenshots/reel.png)
+![Tab Reel highlighting the forecast while the guide stays visible](screenshots/reel.png)
 
-After Hibernate, the crescent marks the sleeping tab. Select its title to wake it.
+<details>
+<summary>After Hibernate</summary>
 
-![The same tab after Hibernate](screenshots/hibernate.png)
+The crescent marks a sleeping tab. Select its title to wake it.
+
+![A crescent beside the forecast title](screenshots/hibernate.png)
+
+</details>
+
+## Pulse
+
+Track a download without leaving the page.
+
+![A PDF download at 64 percent with speed and time remaining](screenshots/pulse.png)
+
+<details>
+<summary>Paused download</summary>
+
+![Resume or cancel the paused guide download](screenshots/paused.png)
+
+</details>
 
 ## Veil
 
-Press **Ctrl+Shift+P** to open a private window. The toolbar turns mint and the tab number gains a **P**.
+Press **Ctrl+Shift+P** to open a private window. The tab counter gains a **P**.
 
-![Veil home with a mint toolbar and P1 tab indicator](screenshots/veil.png)
+![Veil with the crescent logo and mint toolbar](screenshots/veil.png)
+
+<details>
+<summary>Private Tab Reel</summary>
 
 The lavender exit arrow closes the private window.
 
-![Private Tab Reel with a lavender exit arrow](screenshots/private-reel.png)
+![Private Tab Reel highlighting the forecast](screenshots/private-reel.png)
 
-[Controls](CONTROLS.md) · [Back to README](../README.md)
+</details>
+
+---
+
+Captured with the Elutorium 1.2.1 interface on Gecko 153.9.0 ESR at 800 × 500 logical pixels, rendered at 2×. The guide, history, results and download states are local examples. The HTTP badge reflects the local demo server.
+
+[Controls](CONTROLS.md) · [README](../README.md)
