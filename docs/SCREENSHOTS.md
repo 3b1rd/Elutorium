@@ -1,8 +1,8 @@
-# Elutorium 1.1.7
+# Elutorium 1.2.1 — Wave
 
 [Home](#home) · [Search](#search) · [Pulse](#pulse) · [Tab Reel](#tab-reel) · [Veil](#veil)
 
-Captured on Linux at 640 × 480. The history entries, results and download are local examples. The narrow images show the toolbar alone.
+Full-window captures of the Elutorium 1.2.1 interface on Gecko 153.9.0 ESR at 640 × 480. The history entries, results, blocked request and download progress use local sample data. The HTTP badge reflects the local demo server.
 
 ## Home
 
@@ -19,6 +19,10 @@ The address field offers up to three matches from local history. Use the arrow k
 The query stays in the address field while you browse results.
 
 ![Search results for Linux](screenshots/search.png)
+
+A provider may refuse a request. Try again repeats the query in the current mode.
+
+![A blocked search and the retry button](screenshots/blocked.png)
 
 ## Pulse
 

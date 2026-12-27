@@ -1,25 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="174" viewBox="0 0 900 174">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="210" viewBox="0 0 960 210">
 <title>Elutorium — Gecko × SearXNG</title>
-<rect width="900" height="174" rx="24" fill="#131217"/>
-<defs><clipPath id="edge"><rect width="900" height="174" rx="24"/></clipPath></defs>
-<g clip-path="url(#edge)">
-<circle cx="839" cy="68" r="151" fill="#192b2a"/>
-<circle cx="839" cy="68" r="122" fill="none" stroke="#375951" stroke-width="2" stroke-dasharray="2 9"/>
-<g transform="translate(762 -4) scale(1.8)">
-  <circle cx="40" cy="40" r="29" fill="#99edcf"/>
-  <circle cx="48" cy="36" r="24" fill="#29524a"/>
-  <path d="M7 56L73 24" stroke="#101e1c" stroke-width="9" stroke-linecap="round"/>
-  <path d="M7 56L73 24" stroke="#cab9ff" stroke-width="3" stroke-linecap="round"/>
-  <circle cx="68" cy="12" r="4" fill="#cab9ff"/>
+<defs><clipPath id="frame"><rect width="960" height="210" rx="32"/></clipPath></defs>
+<g clip-path="url(#frame)">
+<rect width="960" height="210" fill="#14141b"/>
+<path fill="#302842" d="M0 42C94 41 139 209 301 214H0Z"/>
+<path fill="#51426d" d="M0 92C85 93 105 208 244 211H0Z"/>
+<path fill="#9d84d3" d="M0 158Q43 160 103 210H0Z"/>
+<path fill="#203634" d="M960 170C846 152 820 15 660 -2H960Z"/>
+<path fill="#33534b" d="M960 118C878 112 851 9 751 -2H960Z"/>
+<path fill="#77c69f" d="M960 60Q913 49 866 0H960Z"/>
 </g>
-<circle cx="45" cy="93" r="146" fill="#292339"/>
-<g fill="none" stroke="#655489" stroke-width="2">
-<circle cx="45" cy="93" r="120"/><circle cx="45" cy="93" r="87"/><circle cx="45" cy="93" r="52"/>
-</g>
-<circle cx="132" cy="93" r="10" fill="#c6b5ff"/>
-<circle cx="45" cy="41" r="6" fill="#99edcf"/>
-<path d="M183 118q0 17 17 17-17 0-17 17 0-17-17-17 17 0 17-17" fill="#d2c3ff"/>
-</g><g transform="translate(251 34) scale(1.06)"><rect x="3" y="3" width="94" height="94" rx="25" fill="#c6b5ff"/><rect x="17" y="14" width="20" height="5" rx="2.5" fill="#342460"/><circle cx="76" cy="17" r="5" fill="#342460"/><circle cx="50" cy="57" r="34" fill="#342460"/><g transform="translate(10 8) scale(.83)"><path d="M57 30C39 23 12 40 14 65C15 89 41 101 62 91C79 83 81 62 68 55C55 47 39 57 43 69C45 77 57 78 59 70C56 73 51 71 52 67C54 61 66 64 63 74C59 85 39 84 33 70C27 56 39 44 54 46Q61 52 68 49L79 43Q84 39 78 34L67 27Q61 24 57 30Z" fill="#91d9cc"/><circle cx="65" cy="35" r="3.8" fill="#342460"/><path d="M39 36L31 28L22 30" fill="none" stroke="#91d9cc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M44 43L46 53L40 58" fill="none" stroke="#91d9cc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M24 64L14 71L12 78" fill="none" stroke="#91d9cc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M29 65L36 65L38 71" fill="none" stroke="#91d9cc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22" cy="30" r="3.3" fill="#91d9cc"/><circle cx="40" cy="58" r="3.3" fill="#91d9cc"/><circle cx="12" cy="78" r="3.3" fill="#91d9cc"/><circle cx="38" cy="71" r="3.3" fill="#91d9cc"/><circle cx="19" cy="28" r="1.8" fill="#91d9cc"/><circle cx="19" cy="32" r="1.8" fill="#91d9cc"/><circle cx="23" cy="33" r="1.8" fill="#91d9cc"/><circle cx="9" cy="76" r="1.8" fill="#91d9cc"/><circle cx="9" cy="80" r="1.8" fill="#91d9cc"/><circle cx="13" cy="81" r="1.8" fill="#91d9cc"/></g></g>
-<text x="370" y="88" font-family="Roboto, Noto Sans, system-ui, sans-serif" font-size="62" font-weight="500" letter-spacing="-3.41" textLength="257" lengthAdjust="spacingAndGlyphs" fill="#ebe7f2">Elutorium</text>
-<text x="498.5" y="131" text-anchor="middle" font-family="Roboto, Noto Sans, system-ui, sans-serif" font-size="29" font-weight="500" textLength="250" lengthAdjust="spacingAndGlyphs" fill="#c6b5ff">Gecko&#160;<tspan fill="#bcb5c9">×</tspan>&#160;<tspan fill="#99edcf">SearXNG</tspan></text>
+<svg x="238" y="33" width="144" height="144" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" aria-hidden="true">
+  <path fill="#bda2ff" d="M21 108C60 148 126 119 126 67c0-23-16-39-38-39-21 0-38 13-44 32 10-9 22-13 36-11-7 2-12 6-15 9 19-1 32 11 32 28 0 21-20 33-41 33Q37 119 21 108Z"/>
+  <g fill="#90eab5">
+    <path d="M4 64C4 31 30 5 63 5h14c5 0 9 2 13 5l9 7c3 2 2 6-2 6H73l-12-3C38 20 17 40 17 65c0 21 17 38 38 38 12 0 22-7 22-17 0-6-4-10-10-10-5 0-9 4-9 9 0 4 3 7 7 7-2 2-5 3-8 3-8 0-14-6-14-14 0-11 10-20 23-20 15 0 26 11 26 25 0 17-16 29-37 29C27 115 4 92 4 64Z"/>
+    <path fill="none" stroke="#90eab5" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="m41 19 6 13h8m-8 0-2 7M16 52h15l-1 9m1-9 6 5"/>
+  </g>
+  <circle cx="78" cy="14" r="4" fill="#17161f"/>
 </svg>
+<g font-family="DejaVu Sans, sans-serif">
+<text x="400" y="112" font-size="69" letter-spacing="-4" fill="#f3effb">Elutorium</text>
+<text x="406" y="151" font-size="24" letter-spacing="2" fill="#c6adf4">Gecko × <tspan fill="#93e0bb">SearXNG</tspan></text></g></svg>

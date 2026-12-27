@@ -113,6 +113,10 @@ def runtime(tree):
         for name in old.namelist():
             if name in PATHS:
                 data=transform(name,old.read(name))
+            elif name.endswith('/branding/about-logo-private.svg'):
+                data=(UI/'veil.svg').read_bytes()
+            elif name.endswith(('/branding/about-logo-private.png','/branding/about-logo-private@2x.png')):
+                data=(UI/'private'/('256.png' if '@2x' in name else '128.png')).read_bytes()
             elif name.endswith('/branding/about-logo.svg'):
                 data=(UI/'mark.svg').read_bytes()
             elif '/branding/' in name and name.endswith('.png') and ('/icon' in name or '/about' in name):

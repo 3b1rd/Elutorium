@@ -1,5 +1,5 @@
 Name: elutorium
-Version: 1.2.0
+Version: 1.2.1
 Release: 1
 Summary: Minimal dark Gecko browser with local search
 License: MPL-2.0 AND AGPL-3.0-or-later

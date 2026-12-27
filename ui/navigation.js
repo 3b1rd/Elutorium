@@ -57,7 +57,7 @@ window.addEventListener("load", () => {
   const forward = button("forward","Forward (Alt+→)","M4 12h16m-7-7 7 7-7 7",()=>gBrowser.goForward());
   const homeButton = button("home","Home (Alt+Home)","M3 10 12 3l9 7v10h-6v-7H9v7H3Z",()=>openTrustedLinkIn(home,"current"));
   if (!veil) {
-    const current = "1.2.0";
+    const current = "1.2.1";
     const pref = "elutorium.updates.";
     homeButton.setAttribute("aria-description","Right-click to check for updates");
     async function checkUpdates(manual) {

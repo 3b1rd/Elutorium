@@ -23,7 +23,7 @@ The script checks the selected build tools and runs a single DNF install transac
 Use rustup with stable Rust 1.89 or newer, Python 3.12+, uv, Bash and the relevant packaging tool (dpkg-deb or rpmbuild). The tested builder used uv 0.13.15. Install llvm-strip to reduce native wheel size. Packaging installs the Rust musl target for each CPU and compiles the launcher with rust-lld. Repackaging applies the startup JavaScript changes. Older SDK engines remain compatible but omit the new native parent optimizations. Rebuild both engines before measuring those changes. The build downloads CPython and binary wheels for each explicit target. The target interpreter never runs on the build host during cross-packaging.
 
 ```bash
-cd Elutorium-1.2.0
+cd Elutorium-1.2.1
 # Reuse the exported engines on subsequent package builds
 bash package.sh all check
 bash package.sh all
@@ -38,14 +38,14 @@ The SDK lives in ~/.local/share/elutorium-sdk/gecko/153.9.0/ and respects XDG_DA
 
 Packaging checks SHA-256 and ELF architecture before building. It requires no Firefox source tree. Re-export after changes to compiled code or embedded browser resources. Keep source and build records for maintenance and distribution. The first run needs network access for SearXNG, CPython and wheels. Verify shared library compatibility on target systems.
 
-Both architectures use org.gnome.Platform 50 and org.gnome.Sdk 50. The bundle points directly to Flathub. Building from a ZIP requires no published repository descriptor. Use `bash package.sh all flatpak` for both Flatpaks or `bash package.sh all` for all six packages. Verify the Fedora-built Gecko library requirements and launch on each target before publication. If the host Flatpak rejects a foreign architecture, run the matching target on a native builder with the exported SDK copied there. Flatpak bundles go to Elutorium-1.2.0/build/FLATPAKS/.
+Both architectures use org.gnome.Platform 50 and org.gnome.Sdk 50. The bundle points directly to Flathub. Building from a ZIP requires no published repository descriptor. Use `bash package.sh all flatpak` for both Flatpaks or `bash package.sh all` for all six packages. Verify the Fedora-built Gecko library requirements and launch on each target before publication. If the host Flatpak rejects a foreign architecture, run the matching target on a native builder with the exported SDK copied there. Flatpak bundles go to Elutorium-1.2.1/build/FLATPAKS/.
 
-Outputs go to `Elutorium-1.2.0/build/DEBS/` and `Elutorium-1.2.0/build/RPMS/<arch>/`. Run targets sequentially in one checkout. [offline.py](../tools/offline.py) assembles the standalone interpreter and [locked libraries](../packaging/search.lock), checks the ELF architecture of the executable and native modules, and excludes pip and ensurepip. [vendor.py](../tools/vendor.py) verifies the upstream SearXNG runtime tree at revision `83df62b08fba75f8bc54de31e44a105291cbd125`. [stage.sh](../tools/stage.sh) installs the same payload for DEB and RPM under `/usr/lib/elutorium`. The interpreter and libraries are private to the application. Updating them requires rebuilding the package.
+Outputs go to `Elutorium-1.2.1/build/DEBS/` and `Elutorium-1.2.1/build/RPMS/<arch>/`. Run targets sequentially in one checkout. [offline.py](../tools/offline.py) assembles the standalone interpreter and [locked libraries](../packaging/search.lock), checks the ELF architecture of the executable and native modules, and excludes pip and ensurepip. [vendor.py](../tools/vendor.py) verifies the upstream SearXNG runtime tree at revision `83df62b08fba75f8bc54de31e44a105291cbd125`. [stage.sh](../tools/stage.sh) installs the same payload for DEB and RPM under `/usr/lib/elutorium`. The interpreter and libraries are private to the application. Updating them requires rebuilding the package.
 
 For a short offline check on a matching CPU, unpack the DEB and run the regular processors with offline responses. This checks Python imports and a local result without launching Gecko. Network namespaces must be enabled.
 
 ```bash
-dpkg-deb -x elutorium_1.2.0-1_$(dpkg --print-architecture).deb unpacked
+dpkg-deb -x elutorium_1.2.1-1_$(dpkg --print-architecture).deb unpacked
 unshare -Urn env PATH=/nonexistent unpacked/usr/lib/elutorium/runtime/bin/python3.12 -ISB tests/offline_search.py unpacked/usr/lib/elutorium
 ```
 

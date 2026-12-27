@@ -19,6 +19,9 @@ def refresh(tree):
     for name in ('about-logo', 'about-logo-private', 'about'):
         assets[name+'.png'] = icons['128']
         assets[name+'@2x.png'] = icons['256']
+    assets['about-logo-private.svg'] = (UI/'veil.svg').read_bytes()
+    for suffix, size in (('', '128'), ('@2x', '256')):
+        assets['about-logo-private'+suffix+'.png'] = (UI/'private'/(size+'.png')).read_bytes()
     wordmark = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 64"><text x="2" y="52" font-family="Roboto, sans-serif" font-size="56" fill="#c6b5ff" textLength="250" lengthAdjust="spacingAndGlyphs">Elutorium</text></svg>'
     assets['about-wordmark.svg'] = assets['firefox-wordmark.svg'] = wordmark
     temp = path.with_suffix('.branding')

@@ -15,8 +15,21 @@ NAMES = ['offline'] if OFFLINE else ['duckduckgo', 'google cse']
 
 LIGHT = os.environ.get("ELUTORIUM_LIGHT") == "1"
 cache = {}
-def failure(message):
-    return ('<section class=offline><h2>Search unavailable</h2><p>'+message+
+def provider_error(errors):
+    reasons = " ".join(errors).lower()
+    if "too many requests" in reasons or "429" in reasons:
+        return failure("Wait a moment before retrying. If you use a VPN, another server may help.",
+                       "Search rate limited")
+    if any(key in reasons for key in ("access denied", "captcha", "blocked", "403")):
+        return failure("A provider refused this request. If you use a VPN, try a different server.",
+                       "Search request blocked")
+    if "timeout" in reasons or "timed out" in reasons:
+        return failure("Check your connection and try again.", "Search timed out")
+    return failure("The search providers could not return results. Check your connection and try again.")
+
+
+def failure(message, title="Search unavailable"):
+    return ('<section class=offline><h2>'+title+'</h2><p>'+message+
             '</p><form method=get><input type=hidden name=q value="@RETRY@">'
             '<input type=hidden name=search value=1><button>Try again</button></form></section>')
 
@@ -79,9 +92,11 @@ def run_query(text):
     from searx.search import Search
     from searx.search.models import EngineRef, SearchQuery
     groups = [[n] for n in NAMES] if LIGHT else [NAMES]
+    errors = []
     for group in groups:
         rc = Search(SearchQuery(text, [EngineRef(name, 'general') for name in group])).search()
         rc.close()
+        errors.extend(str(getattr(issue, "error_type", "unknown")) for issue in rc.unresponsive_engines)
         if rc.get_ordered_results():
             break
     if OFFLINE:
@@ -89,7 +104,6 @@ def run_query(text):
         return "ok"
     out = []
     results = rc.get_ordered_results()
-    failed = bool(rc.unresponsive_engines)
     del rc
     for result in results:
         # Read only rendered fields from MainResult or LegacyResult.
@@ -104,9 +118,12 @@ def run_query(text):
         out.append('<article><small>%s</small><a href="%s">%s</a><p>%s</p></article>' %
                    tuple(html.escape(str(x)) for x in fields))
     del results
-    if not out and failed:
-        return failure('Search providers did not respond or blocked the request.')
-    return ''.join(out) or '<p>No results found.</p>'
+    if out:
+        return ''.join(out)
+    if errors:
+        return provider_error(errors)
+    return ('<section class="offline empty"><h2>No results found</h2>'
+            '<p>Try fewer words or check the spelling.</p><a href="./">New search</a></section>')
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory(prefix='elutorium-', dir=os.environ.get('ELUTORIUM_SCRATCH') or ('/dev/shm' if PRIVATE else None)) as folder:
@@ -124,6 +141,6 @@ if __name__ == '__main__':
                     try:
                         packet = query(stream.read(size).decode()).encode()
                     except Exception:
-                        packet = failure('The local search service could not answer.').encode()
+                        packet = failure('The local search service did not respond. Try again in a moment.').encode()
                     channel.sendall(len(packet).to_bytes(4, 'big') + packet)
                     del packet

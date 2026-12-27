@@ -383,7 +383,7 @@ fn serve(mut conn: TcpStream, host: &str, ui: &Path, jobs: &SyncSender<Job>) -> 
                 }
             }
         };
-        let content=response.unwrap_or_else(|| "<section class=offline><h2>Search unavailable</h2><p>The local search service could not answer.</p><form method=get><input type=hidden name=q value=\"@RETRY@\"><input type=hidden name=search value=1><button>Try again</button></form></section>".into());
+        let content=response.unwrap_or_else(|| "<section class=offline><h2>Search unavailable</h2><p>The local search service did not respond. Try again in a moment.</p><form method=get><input type=hidden name=q value=\"@RETRY@\"><input type=hidden name=search value=1><button>Try again</button></form></section>".into());
         if !private && trace_search() {
             eprintln!("Elutorium search total {} ms", sent.elapsed().as_millis());
         }

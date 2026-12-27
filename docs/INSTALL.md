@@ -1,6 +1,6 @@
-# Install Elutorium 1.2.0
+# Install Elutorium 1.2.1
 
-[**Download from GitHub Releases**](https://github.com/3b1rd/Elutorium/releases/tag/v1.2.0)
+[**Download from GitHub Releases**](https://github.com/3b1rd/Elutorium/releases/tag/v1.2.1)
 
 ## Platform support
 
@@ -20,19 +20,19 @@ Run `uname -m` to check your architecture. For DEB packages, choose `amd64` for 
 ## Fedora
 
 ```bash
-sudo dnf install ./elutorium-1.2.0-1.$(uname -m).rpm
+sudo dnf install ./elutorium-1.2.1-1.$(uname -m).rpm
 ```
 
 ## Debian and Ubuntu
 
 ```bash
-sudo apt install ./elutorium_1.2.0-1_$(dpkg --print-architecture).deb
+sudo apt install ./elutorium_1.2.1-1_$(dpkg --print-architecture).deb
 ```
 
 ## Flatpak
 
 ```bash
-flatpak install --user ./elutorium-1.2.0.$(uname -m).flatpak
+flatpak install --user ./elutorium-1.2.1.$(uname -m).flatpak
 ```
 
 Both architectures use GNOME Platform 50 from Flathub. If your installer cannot resolve the runtime, save [install-flatpak.sh](../install-flatpak.sh) beside the matching bundle. The helper adds the matching remote for your user account and installs the runtime if needed.

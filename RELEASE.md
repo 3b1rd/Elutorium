@@ -1,17 +1,11 @@
-# Elutorium 1.2.0 — Drift
+# Elutorium 1.2.1 — Wave
 
-A compact toolbar for small screens and more control over what stays in memory.
+- A bolder gecko and wave, with the original crescent for Veil.
+- Redesigned start pages, search results, Tab Reel, history and Pulse.
+- Distinct messages for rate limits, blocked requests, timeouts and empty results.
+- Light mode keeps track of provider errors while still showing available results.
 
-- Both Flatpak architectures now use GNOME 50 from Flathub.
-- Focus Mode, inline Find and Copy clean link.
-- Adaptive Hibernate with tab protection and a shortcut to unload background tabs.
-- Shorter search worker lifetimes, adaptive caches and fewer profile writes.
-- Compact download progress, combined speed and resume for supported transfers.
-- Right-click the uBlock Origin shield to open its settings.
-- Improved Veil cleanup, optional crash recovery and redesigned error pages.
-- New memory and storage diagnostics. Retry release signing with bash package.sh sign.
-
-[Controls](https://github.com/3b1rd/Elutorium/blob/v1.2.0/docs/CONTROLS.md) · [Benchmarks](https://github.com/3b1rd/Elutorium/blob/v1.2.0/BENCHMARKS.md)
+Built on Gecko 153.9.0 ESR with embedded SearXNG.
 
 ---
 

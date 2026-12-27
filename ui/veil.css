@@ -1,11 +1,7 @@
 :root {
-  --surface:#101e1c;--container:#203832;--ink:#e0fff3;--primary:#99edcf;
-  --on-primary:#063b2c;--muted:#bad2ca;--outline:#385e53
+  --surface:#0e1b19;--container:#192f2b;--field:#203c36;
+  --ink:#e0fff3;--muted:#bad2ca;--primary:#99edcf;--hover:#c9ffe7;
+  --on-primary:#063b2c;--accent:#cdbbff;--outline:#35554d
 }
-header {margin-bottom:clamp(18px,4vh,26px)}
-header h1 {letter-spacing:-.045em}
-form {border-radius:28px 12px 28px 12px}
-form:focus-within {background:#19362e}
-button {border-radius:50% 50% 50% 20%}
-button:hover {background:#c9ffe7}
-@media (max-height:300px) {header {margin-bottom:10px} .home {padding-block:10px}}
+header {gap:.15em}
+header svg {width:1.62em;height:1.62em}

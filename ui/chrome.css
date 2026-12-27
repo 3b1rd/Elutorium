@@ -1,6 +1,6 @@
 /* Elutorium window. Leave Gecko notification panels and permission prompts intact. */
-:root {color-scheme:dark!important; --toolbar-bgcolor:#131217!important;
-  --tabpanel-background-color:#131217!important; --lwt-accent-color:#131217!important}
+:root {color-scheme:dark!important; --toolbar-bgcolor:#121219!important;
+  --tabpanel-background-color:#121219!important; --lwt-accent-color:#121219!important}
 #TabsToolbar, #PersonalToolbar, #toolbar-menubar, #PanelUI-button,
 #sidebar-main, #sidebar-box, #sidebar-splitter, #vertical-tabs,
 #context-openlink, #context-openlinkprivate, #context-bookmarklink, #context-searchselect,
@@ -10,13 +10,13 @@
   padding:0!important;border:none!important;opacity:0!important;pointer-events:none!important}
 :root#main-window {--window-min-width:300px!important; min-width:300px!important}
 #el-nav {display:flex;align-items:center;gap:2px;box-sizing:border-box;
-  width:100%;min-width:0;padding:2px 6px;background:#1d1b23;color:#ede8f5;
+  width:100%;min-width:0;padding:2px 6px;background:#191921;color:#ede8f5;
   border-bottom:1px solid #36323f; -moz-window-dragging:no-drag}
 #el-nav button {appearance:none;display:grid;place-items:center;flex:0 0 42px;
   min-width:0;width:42px;height:42px;padding:0;margin:0;border:0;border-radius:22px;
   background:transparent;color:inherit;cursor:pointer}
 #el-nav button:disabled {color:#766f83;cursor:default}
-#el-nav button:enabled:hover {background:#393344}
+#el-nav button:enabled:hover {background:#343240}
 #el-nav button:enabled:active {background:#52456b}
 #el-nav button:focus-visible {outline:2px solid #cebdff;outline-offset:-3px}
 #el-nav #el-home {color:#d2c0ff}
@@ -24,8 +24,8 @@
   stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 #el-address {appearance:none;box-sizing:border-box;flex:1 1 0;min-width:0;
   width:0;height:36px;margin:0 4px;padding:0 14px;font:15px/1.2 system-ui,sans-serif;
-  color:#eeeaf6;caret-color:#cebdff;background:#302d39;border:1px solid transparent;
-  border-radius:24px;outline:none;direction:ltr}
+  color:#eeeaf6;caret-color:#cebdff;background:#272733;border:1px solid transparent;
+  border-radius:19px;outline:none;direction:ltr}
 #el-address::placeholder {color:#c6becf;opacity:1}
 #el-address:focus {border-color:#cebdff;background:#292633}
 @media (max-width:450px) {
@@ -52,18 +52,18 @@
 #el-nav:not([data-reel]) .el-slot,
 #el-nav[data-reel] > :not(.el-slot,#el-reel) {display:none!important}
 #el-nav #el-reel {
-  height:32px;flex-basis:37px;border-radius:11px;background:#d1bcff;color:#321c55;
-  font:700 14px/1 monospace;letter-spacing:-.03em;touch-action:none;
-  clip-path:polygon(0 0,100% 0,100% 40%,91% 50%,100% 60%,100% 100%,0 100%,0 60%,9% 50%,0 40%)
+  height:32px;flex-basis:37px;border-radius:16px 10px;background:#cbb6ff;color:#321c55;
+  font:650 13px/1 system-ui;letter-spacing:-.03em;touch-action:none;
+  position:relative;padding-bottom:5px
 }
 #el-nav #el-reel:hover,#el-nav #el-new:hover {background:#e5d7ff}
 #el-nav[data-reel] #el-reel {font:22px/1 system-ui;background:#383145;color:#e3d6ff}
 #el-nav #el-pick {
   display:block;flex:1 1 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   font:500 14px/1.3 system-ui,sans-serif;background:#302b3b;color:#e7dcff;
-  height:36px;border-radius:12px;padding:0 10px;touch-action:none;unicode-bidi:isolate
+  height:36px;border-radius:18px;padding:0 10px;touch-action:none;unicode-bidi:isolate
 }
-#el-nav #el-new {height:36px;background:#d1bcff;color:#321c55;border-radius:13px}
+#el-nav #el-new {height:36px;background:#cbb6ff;color:#321c55;border-radius:16px 10px}
 #el-nav #el-close:enabled {color:#ffb4ad}
 #el-nav #el-sleep:enabled {color:#8edfc8}
 @media (max-width:390px) {
@@ -73,14 +73,14 @@
 }
 #el-nav #el-ubo[aria-pressed="true"] {color:#92e6b6}
 #el-nav #el-ubo[aria-pressed="true"] path {fill:#244837}
-#el-nav #el-ubo[aria-busy] {color:#d1bcff}
+#el-nav #el-ubo[aria-busy] {color:#cbb6ff}
 #el-nav #el-ubo[data-error] {color:#ffb4ad}
 @media (max-width:390px) {
   #el-nav:not([data-reel]) button:not(#el-reel) {width:32px;flex-basis:32px}
   #el-nav:has(input:focus) #el-ubo {display:none}
 }
 
-/* Veil: the notched dial changes shape and reads P1, P2, ... */
+/* Veil: the dial changes shape and reads P1, P2, ... */
 #el-nav #el-veil {
   color:#99edcf;background:transparent;border-radius:50%;margin-inline-end:6px
 }
@@ -88,7 +88,7 @@
 #el-nav[data-veil] :is(#el-veil,#el-end-veil) {
   color:#d5baff;background:transparent;border-radius:50%
 }
-#el-nav[data-veil] :is(#el-veil,#el-end-veil):enabled:hover {background:#393344;color:#efdeff}
+#el-nav[data-veil] :is(#el-veil,#el-end-veil):enabled:hover {background:#343240;color:#efdeff}
 #el-nav[data-veil] button:focus-visible {outline-color:#99edcf}
 #el-nav[data-veil][data-reel] #el-reel {background:#22453e;color:#b9f4df}
 #el-nav[data-veil] #el-new:enabled:hover {background:#c9ffe7}
@@ -96,7 +96,7 @@
 #el-nav[data-veil] #el-address {background:#1b3531;color:#e3fff4;caret-color:#89edcc}
 #el-nav[data-veil] #el-address:focus {border-color:#89edcc}
 #el-nav[data-veil] #el-home {color:#99edcf}
-#el-nav[data-veil] #el-reel {background:#99edcf;color:#08382d;clip-path:none;border-radius:18px 7px}
+#el-nav[data-veil] #el-reel {background:#99edcf;color:#08382d;border-radius:10px 16px}
 #el-nav[data-veil] #el-pick {background:#22453e}
 #el-nav[data-veil] #el-new {background:#99edcf;color:#08382d}
 @media (max-width:480px) {
@@ -143,17 +143,17 @@
 
 #el-history[hidden],#el-pulse [hidden] {display:none!important}
 #el-history {position:fixed;top:47px;left:8px;right:8px;z-index:5;
-  background:#24222d;border:1px solid #494353;border-radius:4px 4px 17px 17px;
-  padding:4px;box-shadow:0 6px 16px #0005}
+  background:#24222d;border:1px solid #494353;border-radius:18px;
+  padding:5px;box-shadow:0 6px 16px #0005}
 #el-history button {display:block;width:100%;text-align:left;background:transparent;
   color:#ede8f5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   border:0;border-radius:11px;padding:8px 12px;font:14px system-ui}
-#el-history button:is(:hover,[aria-selected=true]) {background:#433953}
-#el-pulse {--accent:#d1bcff;--surface:#292431;--tone:#493958;
+#el-history button:is(:hover,[aria-selected=true]) {background:#423657}
+#el-pulse {--accent:#cbb6ff;--surface:#23222e;--tone:#413854;
   position:fixed;bottom:10px;right:10px;z-index:4;width:min(382px,calc(100vw - 20px));
   display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;
   align-items:center;gap:4px 7px;box-sizing:border-box;padding:10px 12px;
-  border:1px solid var(--tone);border-radius:20px 20px 7px 20px;
+  border:1px solid var(--tone);border-radius:22px;
   box-shadow:0 4px 14px #0005;background:var(--surface);color:#f9f6ff;
   font:13px system-ui}
 #el-pulse[data-veil] {--accent:#99edcf;--surface:#102d27;--tone:#265048}
@@ -186,12 +186,12 @@
 /* Drift */
 #el-nav:not([data-find]) :is(#el-find,#el-count),
 #el-nav[data-find]>:not(#el-find,#el-count,#el-identity) {display:none!important}
-#el-find {flex:1;min-width:0;background:#302939;color:#f6eeff;padding:7px 12px;
-  font:14px system-ui;border:1px solid #d1bcff;border-radius:20px}
+#el-find {flex:1;min-width:0;background:#272733;color:#f6eeff;padding:7px 12px;
+  font:14px system-ui;border:1px solid #cbb6ff;border-radius:20px}
 #el-nav[data-veil] #el-find {background:#14332b;border-color:#99edcf}
 #el-count {font:12px monospace;padding:0 6px}
 #el-nav[data-focus]:not(:focus-within,[data-reel],[data-find]) {
-  height:4px;padding:0;border:0;background:#d1bcff;cursor:pointer}
+  height:4px;padding:0;border:0;background:#cbb6ff;cursor:pointer}
 #el-nav[data-focus][data-veil]:not(:focus-within,[data-reel],[data-find]) {background:#99edcf}
 #el-nav[data-focus]:not(:focus-within,[data-reel],[data-find])>* {opacity:0;pointer-events:none;height:0!important;overflow:hidden}
 #el-nav[data-focus]:has(#el-address:focus) {height:auto}
@@ -208,4 +208,24 @@
   #el-nav button:not(#el-pick) {flex-basis:31px;width:31px}
   #el-nav #el-address {font-size:13px;padding-inline:5px}
 }
-#el-nav #el-sleep[data-protected] {color:#30243c;background:#d1bcff;border-radius:12px;box-shadow:inset 0 0 0 2px #8566ab}
+#el-nav #el-sleep[data-protected] {color:#30243c;background:#cbb6ff;border-radius:12px;box-shadow:inset 0 0 0 2px #8566ab}
+
+/* The count and the crest share one hit target. */
+#el-nav #el-reel::after {
+  content:"";position:absolute;bottom:4px;left:50%;margin-left:-9px;
+  width:18px;height:5px;pointer-events:none;background:currentColor;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 5'%3E%3Cpath d='M1 3Q5 0 9 2.5T17 2' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat
+}
+#el-nav[data-reel] #el-reel::after {display:none}
+#el-nav[data-reel] #el-reel {padding-bottom:0}
+#el-nav[data-veil] #el-new {border-radius:10px 16px}
+
+#el-nav #el-address:focus {box-shadow:inset 0 0 0 1px #cab5ff33}
+#el-nav[data-veil] #el-address:focus {box-shadow:inset 0 0 0 1px #99edcf40}
+#el-nav[data-veil] button:enabled:hover:not(#el-reel,#el-veil,#el-end-veil,#el-new) {background:#294b43}
+#el-nav[data-veil] #el-sleep[data-protected] {color:#09352b;background:#99edcf;box-shadow:none}
+#el-history button[aria-selected=true] {box-shadow:inset 3px 0 #cbb6ff}
+#el-pulse button:focus-visible {outline:2px solid var(--accent);outline-offset:1px}
+#el-pulse button:nth-of-type(2):enabled {background:var(--accent);color:var(--surface)}
+#el-pulse button:nth-of-type(2):enabled:hover {filter:brightness(1.1)}
+@media(max-width:480px){#el-history {top:41px;left:3px;right:3px}}

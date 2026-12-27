@@ -14,12 +14,12 @@ for home in (True, False):
     page = Template(source if home else results)
     mode = 'home' if home else 'results'
     text = page.substitute(favicon=base64.b64encode((ui/'icons/32.png').read_bytes()).decode(),
-        title='Elutorium' if home else '@QUERY@', css=(ui/'theme.css').read_text(), mode=mode,
+        mark=base64.b64encode((ui/"mark.svg").read_bytes()).decode(), title='Elutorium' if home else '@QUERY@', css=(ui/'theme.css').read_text(), mode=mode,
         heading='<header>'+(ui/'mark.svg').read_text()+'<h1>Elutorium</h1></header>' if home else '',
         focus='autofocus' if home else '', value='' if home else '@QUERY@', content='' if home else '@BODY@')
     (ui/(mode+'.html')).write_text(text)
-    private = page.substitute(favicon=base64.b64encode((ui/'icons/32.png').read_bytes()).decode(),
-        title='Veil' if home else '@QUERY@', css=(ui/'theme.css').read_text()+(ui/'veil.css').read_text(),
+    private = page.substitute(favicon=base64.b64encode((ui/'private/32.png').read_bytes()).decode(),
+        mark=base64.b64encode((ui/"veil.svg").read_bytes()).decode(), title='Veil' if home else '@QUERY@', css=(ui/'theme.css').read_text()+(ui/'veil.css').read_text(),
         mode=mode, heading='<header>'+(ui/'veil.svg').read_text()+'<h1>Veil</h1></header>' if home else '',
         focus='autofocus' if home else '', value='' if home else '@QUERY@',
         content='' if home else '@BODY@')

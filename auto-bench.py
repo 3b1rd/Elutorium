@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fedora Linux, Python 3.11+. Run from Elutorium 1.2.0 project root."""
+"""Fedora Linux, Python 3.11+. Run from Elutorium 1.2.1 project root."""
 import socket
 import csv, hashlib, os, platform, shutil, signal, statistics, subprocess as sp
 import tempfile, time, threading, zipfile, struct, re, sys, json, secrets
@@ -134,7 +134,7 @@ def instrument(engine,el):
             if e.filename==target:
                 if el:
                     anchor=b'const age = 5 * 60 * 1000;'
-                    check(b.count(anchor)==1,'Expected 1.2.0 Hibernate timer')
+                    check(b.count(anchor)==1,'Expected 1.2.1 Hibernate timer')
                     b=b.replace(anchor,b'const age = 6000;')
                 b+=JS.encode()
             new.writestr(e,b)
@@ -258,7 +258,7 @@ class Handler(BaseHTTPRequestHandler):
 def prepare():
     data=P(os.getenv('XDG_DATA_HOME',P.home()/'.local/share'))
     sdk=P(os.getenv('ELUTORIUM_SDK',data/'elutorium-sdk'))/'gecko/153.9.0'/arch
-    rpm=P(f'build/RPMS/{arch}/elutorium-1.2.0-1.{arch}.rpm').resolve()
+    rpm=P(f'build/RPMS/{arch}/elutorium-1.2.1-1.{arch}.rpm').resolve()
     check(rpm.exists(),f'Build the RPM first: bash package.sh {arch} rpm')
     ff=next((x for x in [P('/usr/lib64/firefox'),P('/usr/lib/firefox'),P('/opt/firefox')] if (x/'browser/omni.ja').exists()),None)
     missing=[x for x in ['rpm2cpio','cpio','curl'] if not shutil.which(x)]
@@ -386,7 +386,7 @@ if __name__=='__main__':
     parser.add_argument('--quick',action='store_true')
     parser.add_argument('--refresh',action='store_true')
     args=parser.parse_args()
-    details=[dict(version='1.2.0',quick=args.quick,malloc_trial=os.getenv('ELUTORIUM_PYTHON_MALLOC')=='1')]
+    details=[dict(version='1.2.1',quick=args.quick,malloc_trial=os.getenv('ELUTORIUM_PYTHON_MALLOC')=='1')]
     check(os.geteuid()!=0,'Run without sudo')
     P('build').mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=P.cwd()/'build',prefix='bench-') as folder:

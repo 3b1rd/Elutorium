@@ -73,18 +73,19 @@ def media(data):
 def feather(name, data):
     marker = b'/* Elutorium Feather */'
     if name == 'chrome/toolkit/skin/classic/global/aboutNetError.css':
-        if marker in data:
-            return data
+        # Staged SDKs may already contain the older appended stylesheet.
+        data = data.partition(marker)[0].rstrip()
         return data + b"""
 /* Elutorium Feather */
 @media not (forced-colors: active) {
-  body.el-feather {background:#131217;color:#ebe7f2;color-scheme:dark;padding:16px}
-  body.el-feather .container {border-radius:24px;padding:clamp(14px,4vw,36px);
-    background:#28262f;max-width:min(36rem,100%);box-sizing:border-box;overflow-wrap:anywhere}
+  body.el-feather {background:#121219;color:#f0edf8;color-scheme:dark;padding:16px}
+  body.el-feather .container {border:1px solid #403a50;border-radius:28px;padding:clamp(16px,4vw,32px);
+    background:#21212b;max-width:min(31rem,100%);box-sizing:border-box;overflow-wrap:anywhere}
   body.el-feather .title {background:url("chrome://branding/content/about-logo.svg")
     no-repeat left center / 38px 38px;padding-inline-start:50px;min-height:40px}
+  body.el-feather button.primary:hover {background:#dfd2ff}
   body.el-feather .title-text {font-size:clamp(18px,4vw,26px)}
-  body.el-feather button.primary {background:#cebdff;color:#342460;border-radius:32px}
+  body.el-feather button.primary {background:#cbb6ff;color:#291c47;border-radius:20px;min-height:38px;padding-inline:20px}
 }
 """
     if name == 'chrome/toolkit/content/global/aboutNetError.mjs':
